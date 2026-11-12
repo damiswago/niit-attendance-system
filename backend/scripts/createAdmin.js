@@ -1,6 +1,6 @@
 // Creates the FIRST administrator. Run it once after deploying:
 //
-//   ADMIN_NAME="Your Name" ADMIN_EMAIL=you@school.com ADMIN_PASSWORD='a-long-password' node scripts/createAdmin.js
+//  $env:ADMIN_NAME="Your Name"; $env:ADMIN_EMAIL="you@school.com"; $env:ADMIN_PASSWORD="a-long-password"; node scripts/createAdmin.js
 //
 // (or put those three in .env). Safe to run again: it won't create a second
 // account for the same email. Remove ADMIN_PASSWORD from .env afterwards.

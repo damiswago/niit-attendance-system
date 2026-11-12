@@ -3,7 +3,7 @@ import { Resend } from "resend";
 const resend = new Resend(process.env.RESEND_API_KEY);
 
 export const sendPasswordResetEmail = async (email, resetToken) => {
-    const resetLink = `http://127.0.0.1:5500/frontend/reset-password.html?token=${resetToken}`;
+    const resetLink = `http://127.0.0.1:5500/frontend/html/reset-password.html?token=${resetToken}`;
 
     const { data, error } = await resend.emails.send({
         from: process.env.RESEND_FROM_EMAIL,
