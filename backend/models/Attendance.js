@@ -55,6 +55,19 @@ const attendanceSchema = new mongoose.Schema(
       type: String,
       default: null,
     },
+
+    location: {
+      latitude: { type: Number, default: null },
+      longitude: { type: Number, default: null },
+      accuracy: { type: Number, default: null },
+      distanceMeters: { type: Number, default: null },
+    },
+
+    verifiedBy: {
+      type: String,
+      enum: ["code+gps"],
+      default: null,
+    },
   },
   {
     timestamps: true,

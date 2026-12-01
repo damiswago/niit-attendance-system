@@ -196,6 +196,91 @@ document.addEventListener("DOMContentLoaded", () => {
   const send = (request) =>
     api(request.path, { method: "PATCH", body: request.body });
 
+  // ---------- Attendance code ----------
+  const codeDialog = document.createElement("dialog");
+  const codeTitle = document.createElement("h3");
+  const codeValue = document.createElement("div");
+  const codeTimer = document.createElement("p");
+  const codeError = document.createElement("p");
+  const codeClose = document.createElement("button");
+
+  codeValue.style.cssText =
+    "font-size:4rem;font-weight:700;letter-spacing:0.3em;text-align:center;margin:1rem 0;font-variant-numeric:tabular-nums";
+  codeTimer.style.textAlign = "center";
+  codeClose.type = "button";
+  codeClose.textContent = "Close";
+  codeDialog.append(codeTitle, codeValue, codeTimer, codeError, codeClose);
+  document.body.appendChild(codeDialog);
+
+  let codeSessionId = null;
+  let codeTimerId = null;
+  let codeLeft = 0;
+  let codeFetching = false;
+
+  const refreshCode = async () => {
+    if (!codeSessionId || codeFetching) {
+      return;
+    }
+
+    codeFetching = true;
+    const res = await api(`/attendance/session-code/${codeSessionId}`);
+    codeFetching = false;
+
+    if (!res.ok) {
+      codeValue.textContent = "------";
+      codeError.textContent = res.data.message || "Could not load the code";
+      return;
+    }
+
+    codeError.textContent = "";
+    codeValue.textContent = res.data.code;
+    codeLeft = res.data.expiresInSeconds;
+  };
+
+  const tickCode = () => {
+    codeLeft -= 1;
+
+    if (codeLeft <= 0) {
+      refreshCode();
+    }
+
+    codeTimer.textContent =
+      codeLeft > 0 ? `New code in ${codeLeft}s` : "Refreshing...";
+  };
+
+  const openCode = async (entry) => {
+    clearInterval(codeTimerId);
+    codeSessionId = entry.id;
+    codeTitle.textContent = `${entry.course} \u2013 attendance code`;
+    codeValue.textContent = "------";
+    codeTimer.textContent = "";
+    codeError.textContent = "";
+    codeLeft = 0;
+    codeDialog.showModal();
+    await refreshCode();
+    codeTimerId = setInterval(tickCode, 1000);
+  };
+
+  codeClose.addEventListener("click", () => codeDialog.close());
+  codeDialog.addEventListener("close", () => {
+    clearInterval(codeTimerId);
+    codeSessionId = null;
+  });
+
+  const codeButton = (entry) => {
+    const button = el("button", {
+      type: "button",
+      text: "Show code",
+      title: "Show the attendance code for students",
+    });
+
+    button.addEventListener("click", () =>
+      withBusy(button, () => openCode(entry)),
+    );
+
+    return button;
+  };
+
   // ---------- Table ----------
   const detailLines = (entry) => {
     const lines = [];
@@ -291,6 +376,10 @@ document.addEventListener("DOMContentLoaded", () => {
       );
 
       const actionsCell = makeCell("");
+
+      if (entry.id && entry.status === "active") {
+        actionsCell.appendChild(codeButton(entry));
+      }
 
       entry.actions.forEach((action) =>
         actionsCell.appendChild(actionButton(action, entry)),

@@ -224,6 +224,126 @@ document.addEventListener("DOMContentLoaded", () => {
     };
   };
 
+    // ---------- Check-in (code + location) ----------
+  const getLocation = () =>
+    new Promise((resolve, reject) => {
+      if (!navigator.geolocation) {
+        reject(new Error("Your browser does not support location"));
+        return;
+      }
+
+      navigator.geolocation.getCurrentPosition(
+        (pos) =>
+          resolve({
+            latitude: pos.coords.latitude,
+            longitude: pos.coords.longitude,
+            accuracy: pos.coords.accuracy,
+          }),
+        (err) =>
+          reject(
+            new Error(
+              err.code === 1
+                ? "Location permission was denied. Allow location for this site and try again."
+                : "Could not get your location. Please try again.",
+            ),
+          ),
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 },
+      );
+    });
+
+  // Shows a small dialog and resolves with the 6-digit code, or null if cancelled
+  const askForCode = () =>
+    new Promise((resolve) => {
+      const dialog = document.createElement("dialog");
+
+      const title = document.createElement("h3");
+      title.textContent = "Enter attendance code";
+
+      const hint = document.createElement("p");
+      hint.textContent = "Type the code your instructor is showing in class.";
+
+      const input = document.createElement("input");
+      input.type = "text";
+      input.inputMode = "numeric";
+      input.maxLength = 6;
+      input.autocomplete = "one-time-code";
+      input.placeholder = "123456";
+
+      const error = document.createElement("p");
+      error.className = "muted";
+
+      const submit = document.createElement("button");
+      submit.type = "button";
+      submit.textContent = "Check in";
+
+      const cancel = document.createElement("button");
+      cancel.type = "button";
+      cancel.className = "btn-outline";
+      cancel.textContent = "Cancel";
+
+      let result = null;
+
+      const send = () => {
+        const value = input.value.trim();
+
+        if (!/^\d{6}$/.test(value)) {
+          error.textContent = "Enter the 6-digit code.";
+          return;
+        }
+
+        result = value;
+        dialog.close();
+      };
+
+      submit.addEventListener("click", send);
+      input.addEventListener("keydown", (event) => {
+        if (event.key === "Enter") {
+          send();
+        }
+      });
+      cancel.addEventListener("click", () => dialog.close());
+      dialog.addEventListener("close", () => {
+        dialog.remove();
+        resolve(result);
+      });
+
+      dialog.append(title, hint, input, error, submit, cancel);
+      document.body.appendChild(dialog);
+      dialog.showModal();
+      input.focus();
+    });
+
+  const checkIn = async (sessionId) => {
+    const code = await askForCode();
+
+    if (!code) {
+      return;
+    }
+
+    let position;
+
+    try {
+      position = await getLocation();
+    } catch (error) {
+      showToast(error.message, "error");
+      return;
+    }
+
+    const res = await api("/attendance/check-in", {
+      method: "POST",
+      body: { sessionId, code, ...position },
+    });
+
+    showToast(
+      res.data.message || (res.ok ? "Done" : "Request failed"),
+      res.ok ? "success" : "error",
+    );
+
+    if (res.ok) {
+      await refresh({ table: true });
+    }
+  };
+
   const act = async (action, sessionId) => {
     const res = await api(`/attendance/${action}`, {
       method: "POST",
@@ -291,7 +411,7 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 
     checkInButton.addEventListener("click", () =>
-      withBusy(checkInButton, () => act("check-in", session._id)),
+      withBusy(checkInButton, () => checkIn(session._id)),
     );
 
     checkOutButton.addEventListener("click", () =>

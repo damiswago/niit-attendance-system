@@ -250,6 +250,7 @@ export const checkInStudent = async (
   studentId,
   session,
   currentTime = new Date(),
+  extra = {}
 ) => {
   const validation = await validateStudentCheckIn(
     studentId,
@@ -266,6 +267,7 @@ export const checkInStudent = async (
     session: session._id,
     signIn: currentTime,
     status: getAttendanceStatus(session, currentTime),
+    ...extra,
   });
 
   return attendance;

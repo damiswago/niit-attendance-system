@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import crypto from "crypto";
 
 const sessionSchema = new mongoose.Schema({
     instructor: {
@@ -91,6 +92,12 @@ const sessionSchema = new mongoose.Schema({
         type: String,
         trim: true,
         default: null
+    },
+
+    codeSecret: {
+        type: String,
+        default: () => crypto.randomBytes(16).toString("hex"),
+        select: false // never returned by normal queries, only used for generating QR codes
     }
 }, {
     timestamps: true

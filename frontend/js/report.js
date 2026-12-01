@@ -49,6 +49,9 @@
     "Class attended",
     "Valid",
     "Invalid reason",
+    "Verified by",
+    "Distance from campus (m)",
+    "GPS accuracy (m)",
   ];
 
   const classNameOf = (record) =>
@@ -85,6 +88,13 @@
       attended,
       record.isValid ? "Valid" : "Invalid",
       record.invalidationReason || "",
+      record.verifiedBy || "",
+      record.location && record.location.distanceMeters != null
+        ? record.location.distanceMeters
+        : "",
+      record.location && record.location.accuracy != null
+        ? Math.round(record.location.accuracy)
+        : "",
     ]
       .map(csvCell)
       .join(",");
