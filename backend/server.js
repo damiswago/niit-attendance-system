@@ -4,6 +4,7 @@ import cors from "cors";
 import cookieParser from "cookie-parser"
 import sessionJob from "./jobs/sessionJob.js";
 import "./jobs/attendanceJob.js";
+import path from "path";
 
 import connectDB from "./config/db.js";
 
@@ -17,7 +18,6 @@ import reportRoutes from "./routes/reportRoutes.js";
 import classRoutes from "./routes/classRoutes.js";
 
 const app = express();
-sessionJob(); // Start the session job when the server starts
 app.use(express.json());
 app.use(cookieParser());
 app.use(
@@ -36,10 +36,14 @@ app.use("/api/notifications", notificationRoutes);
 app.use("/api/reports", reportRoutes);
 app.use("/api/classes", classRoutes);
 
+app.use(express.static(path.join(import.meta.dirname, "../frontend")));
+app.get("/", (req, res) => res.redirect("/html/index.html"));
+
 const PORT = process.env.PORT || 5000;
 
-connectDB();
+await connectDB();
+sessionJob();
 
 app.listen(PORT, () => {
-    console.log(`Server is running on http://localhost:${PORT}`);
+  console.log(`Server is running on http://localhost:${PORT}`);
 });

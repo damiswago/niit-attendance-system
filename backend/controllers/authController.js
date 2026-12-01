@@ -3,6 +3,12 @@ import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import crypto from "crypto";
 import { sendPasswordResetEmail } from "../services/emailService.js";
+import {
+  isAcceptablePassword,
+  hashPassword,
+  passwordChangeStamp,
+  PASSWORD_RULE_MESSAGE,
+} from "../utils/passwords.js";
 
 export const loginUser = async (req, res) => {
   try {
@@ -110,13 +116,9 @@ export const changePassword = async (req, res) => {
 
     // Same minimum as when an administrator creates an account. bcrypt only
     // reads the first 72 bytes, so longer passwords would silently be cut off.
-    if (
-      typeof newPassword !== "string" ||
-      newPassword.length < 8 ||
-      Buffer.byteLength(newPassword) > 72
-    ) {
+    if (!isAcceptablePassword(newPassword)) {
       return res.status(400).json({
-        message: "New password must be between 8 and 72 characters",
+        message: PASSWORD_RULE_MESSAGE,
       });
     }
 
@@ -147,9 +149,10 @@ export const changePassword = async (req, res) => {
       });
     }
 
-    const hashedPassword = await bcrypt.hash(newPassword, 10);
-
-    user.password = hashedPassword;
+    user.password = await hashPassword(newPassword);
+    user.passwordChangedAt = passwordChangeStamp();
+    user.resetPasswordToken = null;
+    user.resetPasswordExpires = null;
 
     await user.save();
 
@@ -228,6 +231,12 @@ export const resetPassword = async (req, res) => {
       });
     }
 
+    if (!isAcceptablePassword(newPassword)) {
+      return res.status(400).json({
+        message: PASSWORD_RULE_MESSAGE,
+      });
+    }
+
     const hashedResetToken = crypto
       .createHash("sha256")
       .update(token)
@@ -249,9 +258,8 @@ export const resetPassword = async (req, res) => {
       });
     }
 
-    const hashedPassword = await bcrypt.hash(newPassword, 10);
-
-    user.password = hashedPassword;
+    user.password = await hashPassword(newPassword);
+    user.passwordChangedAt = passwordChangeStamp();
     user.resetPasswordToken = null;
     user.resetPasswordExpires = null;
 
