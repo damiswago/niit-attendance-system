@@ -2057,3 +2057,16 @@ dialog.form-dialog::backdrop {
         padding: 20px;
     }
 }
+
+/* Attendance code dialogs */
+dialog.form-dialog input[inputmode="numeric"] {
+    width: 100%;
+    margin-bottom: 14px;
+    font-size: 1.4rem;
+    letter-spacing: 0.3em;
+    text-align: center;
+}
+
+dialog.form-dialog button {
+    margin-right: 8px;
+}

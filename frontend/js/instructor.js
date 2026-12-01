@@ -135,10 +135,12 @@ document.addEventListener("DOMContentLoaded", () => {
 
     // ---------- Attendance code ----------
   const codeDialog = document.createElement("dialog");
+  codeDialog.className = "form-dialog";
   const codeTitle = document.createElement("h3");
   const codeValue = document.createElement("div");
   const codeTimer = document.createElement("p");
   const codeError = document.createElement("p");
+  codeError.className = "error";
   const codeClose = document.createElement("button");
 
   codeValue.style.cssText =

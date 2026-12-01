@@ -255,6 +255,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const askForCode = () =>
     new Promise((resolve) => {
       const dialog = document.createElement("dialog");
+      dialog.className = "form-dialog";
 
       const title = document.createElement("h3");
       title.textContent = "Enter attendance code";
@@ -270,7 +271,7 @@ document.addEventListener("DOMContentLoaded", () => {
       input.placeholder = "123456";
 
       const error = document.createElement("p");
-      error.className = "muted";
+      error.className = "error";
 
       const submit = document.createElement("button");
       submit.type = "button";
