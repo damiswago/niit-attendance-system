@@ -2,12 +2,12 @@ import express from "express";
 
 import {
     checkIn,
-    checkOut
+    checkOut,
+    getSessionCode,
 } from "../controllers/attendanceController.js"
 
 import { authenticateUser } from "../middleware/authMiddleware.js";
 import { authorizeRoles } from "../middleware/roleMiddleware.js"
-import { getSessionCode } from "../controllers/attendanceController.js";
 
 import rateLimit from "express-rate-limit";
 
@@ -27,8 +27,9 @@ const checkInLimiter = rateLimit({
 const router = express.Router();
 
 router.get(
-    "/session/:sessionId/code",
+    "/session-code/:sessionId",
     authenticateUser,
+    authorizeRoles("admin", "instructor"),
     getSessionCode
 );
 

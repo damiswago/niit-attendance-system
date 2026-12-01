@@ -99,7 +99,9 @@ backend/
     reportService.js
     sessionService.js
   utils/
+    attendanceCode.js
     attendanceUtils.js
+    location.js
     notificationMessages.js
     passwords.js
     search.js
@@ -131,6 +133,7 @@ frontend/
     timetable.js
     users.js
 .gitignore
+package.json
 </directory_structure>
 
 <files>
@@ -162,108 +165,6 @@ export default connectDB;
 
 <file path="backend/config/schoolConfig.js">
 export const SCHOOL_END_TIME = "18:00";
-</file>
-
-<file path="backend/controllers/attendanceController.js">
-import Attendance from "../models/Attendance.js";
-import Session from "../models/Session.js";
-import Timetable from "../models/Timetable.js";
-import User from "../models/User.js";
-import { checkInStudent } from "../services/attendanceService.js";
-import { checkOutStudent } from "../services/attendanceService.js";
-
-// A student may only attend sessions that belong to their own class.
-// Returns an error message, or null when it is fine.
-const classMismatch = async (studentId, session) => {
-  const [student, timetable] = await Promise.all([
-    User.findById(studentId).select("class"),
-    Timetable.findById(session.timetable).select("class"),
-  ]);
-
-  if (!student || !student.class) {
-    return "You have not been assigned to a class yet";
-  }
-
-  if (
-    !timetable ||
-    !timetable.class ||
-    timetable.class.toString() !== student.class.toString()
-  ) {
-    return "This session is not for your class";
-  }
-
-  return null;
-};
-
-export const checkIn = async (req, res) => {
-  try {
-    const { sessionId } = req.body;
-
-    if (!sessionId) {
-      return res.status(400).json({
-        message: "SessionId is required",
-      });
-    }
-
-    const session = await Session.findById(sessionId);
-
-    if (!session) {
-      return res.status(404).json({
-        message: "Session not found",
-      });
-    }
-
-    const mismatch = await classMismatch(req.user.userId, session);
-
-    if (mismatch) {
-      return res.status(403).json({
-        message: mismatch,
-      });
-    }
-
-    const attendance = await checkInStudent(req.user.userId, session);
-
-    return res.status(201).json({
-      message: "Attendance checked in successfully",
-      attendance,
-    });
-  } catch (error) {
-    return res.status(400).json({
-      message: error.message,
-    });
-  }
-};
-
-export const checkOut = async (req, res) => {
-  try {
-    const { sessionId } = req.body;
-
-    if (!sessionId) {
-      return res.status(400).json({
-        message: "sessionId is required",
-      });
-    }
-
-    const session = await Session.findById(sessionId);
-
-    if (!session) {
-      return res.status(404).json({
-        message: "Session not found",
-      });
-    }
-
-    const attendance = await checkOutStudent(req.user.userId, session);
-
-    return res.status(200).json({
-      message: "Attendance checked out successfully",
-      attendance,
-    });
-  } catch (error) {
-    return res.status(400).json({
-      message: error.message,
-    });
-  }
-};
 </file>
 
 <file path="backend/controllers/notificationController.js">
@@ -2396,81 +2297,6 @@ export const authorizeRoles = (...allowedRoles) => {
 };
 </file>
 
-<file path="backend/models/Attendance.js">
-import mongoose from "mongoose";
-
-const attendanceSchema = new mongoose.Schema(
-  {
-    student: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "User",
-      required: true,
-    },
-
-    session: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "Session",
-      required: true,
-    },
-
-    signIn: {
-      type: Date,
-      required: true,
-    },
-
-    signOut: {
-      type: Date,
-      default: null,
-    },
-
-    signOutMethod: {
-      type: String,
-      enum: ["manual", "automatic"],
-      default: null,
-    },
-
-    status: {
-      type: String,
-      enum: ["present", "late"],
-      required: true,
-    },
-
-    classAttended: {
-      type: Boolean,
-      default: null,
-    },
-
-    isValid: {
-      type: Boolean,
-      default: true,
-    },
-
-    invalidatedAt: {
-      type: Date,
-      default: null,
-    },
-
-    invalidationReason: {
-      type: String,
-      default: null,
-    },
-  },
-  {
-    timestamps: true,
-  },
-);
-
-attendanceSchema.index({ student: 1, session: 1 }, { unique: true });
-
-// Admin report: filter by session(s), newest first, paged
-attendanceSchema.index({ session: 1, createdAt: -1 });
-attendanceSchema.index({ createdAt: -1, _id: -1 });
-
-const Attendance = mongoose.model("Attendance", attendanceSchema);
-
-export default Attendance;
-</file>
-
 <file path="backend/models/AuditLog.js">
 import mongoose from "mongoose";
 
@@ -2779,36 +2605,6 @@ const timetableSchema = new mongoose.Schema({
 
 const Timetable = mongoose.model("Timetable", timetableSchema);
 export default Timetable;
-</file>
-
-<file path="backend/routes/attendanceRoutes.js">
-import express from "express";
-
-import {
-    checkIn,
-    checkOut
-} from "../controllers/attendanceController.js"
-
-import { authenticateUser } from "../middleware/authMiddleware.js";
-import { authorizeRoles } from "../middleware/roleMiddleware.js"
-
-const router = express.Router();
-
-router.post(
-    "/check-in",
-    authenticateUser,
-    authorizeRoles("student"),
-    checkIn
-);
-
-router.post(
-    "/check-out",
-    authenticateUser,
-    authorizeRoles("student"),
-    checkOut
-);
-
-export default router;
 </file>
 
 <file path="backend/routes/authRoutes.js">
@@ -3489,421 +3285,6 @@ const testPreviousDayCheckout = async () => {
 testPreviousDayCheckout();
 </file>
 
-<file path="backend/services/attendanceService.js">
-import Attendance from "../models/Attendance.js";
-import { createSessionDateTime } from "../utils/timeUtils.js";
-
-import {
-  calculateClassMinutes,
-  hasMetAttendanceRequirement,
-  getSchoolEndDateTime,
-} from "../utils/attendanceUtils.js";
-
-import { LATE_THRESHOLD_MINUTES } from "../config/attendanceConfig.js";
-
-export const getOpenAttendances = async () => {
-  return await Attendance.find({
-    signOut: null,
-    isValid: true,
-  }).populate("session");
-};
-
-export const getAttendanceCheckoutTime = (attendance) => {
-  if (!attendance.session) {
-    return null;
-  }
-
-  return getSchoolEndDateTime(attendance.session.date);
-};
-
-export const shouldCheckoutAttendance = (
-  attendance,
-  currentTime = new Date(),
-) => {
-  if (
-    !attendance.session ||
-    attendance.signOut !== null ||
-    !attendance.isValid
-  ) {
-    return false;
-  }
-
-  const checkoutTime = getAttendanceCheckoutTime(attendance);
-
-  return currentTime >= checkoutTime;
-};
-
-export const getSessionStartDateTime = (session) => {
-  return createSessionDateTime(session.date, session.startTime);
-};
-
-export const getSessionEndDateTime = (session) => {
-  return createSessionDateTime(session.date, session.endTime);
-};
-
-export const automaticallyCheckoutAttendances = async (
-  currentTime = new Date(),
-) => {
-  const attendances = await getOpenAttendances();
-
-  const checkedOut = [];
-
-  for (const attendance of attendances) {
-    if (!shouldCheckoutAttendance(attendance, currentTime)) {
-      continue;
-    }
-
-    const checkoutTime = getAttendanceCheckoutTime(attendance);
-
-    const sessionStart = getSessionStartDateTime(attendance.session);
-    const sessionEnd = getSessionEndDateTime(attendance.session);
-
-    const classMinutes = calculateClassMinutes(
-      attendance.signIn,
-      checkoutTime,
-      sessionStart,
-      sessionEnd,
-    );
-
-    attendance.signOut = checkoutTime;
-    attendance.signOutMethod = "automatic";
-
-    attendance.classAttended = hasMetAttendanceRequirement(
-      classMinutes,
-      sessionStart,
-      sessionEnd,
-    );
-
-    await attendance.save();
-
-    checkedOut.push(attendance);
-  }
-
-  return checkedOut;
-};
-
-export const validateSessionForCheckIn = (session) => {
-  if (!session) {
-    return {
-      valid: false,
-      message: "Session not found",
-    };
-  }
-
-  if (session.status !== "active") {
-    return {
-      valid: false,
-      message: "Session is not active",
-    };
-  }
-
-  return {
-    valid: true,
-    message: null,
-  };
-};
-
-export const isSessionWithinCheckInTime = (
-  session,
-  currentTime = new Date(),
-) => {
-  if (!session) {
-    return false;
-  }
-
-  const sessionStart = getSessionStartDateTime(session);
-  const sessionEnd = getSessionEndDateTime(session);
-
-  return currentTime >= sessionStart && currentTime <= sessionEnd;
-};
-
-export const getAttendanceStatus = (session, signInTime) => {
-  const sessionStart = getSessionStartDateTime(session);
-
-  const lateThreshold = new Date(
-    sessionStart.getTime() + LATE_THRESHOLD_MINUTES * 60 * 1000,
-  );
-
-  return signInTime > lateThreshold ? "late" : "present";
-};
-
-export const validateCheckInTime = (session, currentTime = new Date()) => {
-  if (!session) {
-    return {
-      valid: false,
-      message: "Session not found",
-    };
-  }
-
-  const sessionStart = getSessionStartDateTime(session);
-  const sessionEnd = getSessionEndDateTime(session);
-
-  if (currentTime < sessionStart) {
-    return {
-      valid: false,
-      message: "Session has not started",
-    };
-  }
-
-  if (currentTime > sessionEnd) {
-    return {
-      valid: false,
-      message: "Session has ended",
-    };
-  }
-
-  return {
-    valid: true,
-    message: null,
-  };
-};
-
-export const findExistingAttendance = async (studentId, sessionId) => {
-  return await Attendance.findOne({
-    student: studentId,
-    session: sessionId,
-  });
-};
-
-export const findOverlappingAttendance = async (studentId, session) => {
-    const attendances = await Attendance.find({
-        student: studentId,
-        isValid: true,
-    }).populate("session");
-
-    const newSessionStart = getSessionStartDateTime(session);
-    const newSessionEnd = getSessionEndDateTime(session);
-
-    return attendances.find((attendance) => {
-        if (!attendance.session) {
-            return false;
-        }
-
-        const existingSessionStart = getSessionStartDateTime(attendance.session);
-
-        const existingSessionEnd = getSessionEndDateTime(attendance.session);
-
-        return (
-            existingSessionStart < newSessionEnd &&
-            existingSessionEnd > newSessionStart
-        );
-    }) || null;
-};
-
-export const validateStudentCheckIn = async (
-    studentId,
-    session,
-    currentTime = new Date()
-) => {
-    const sessionValidation = validateSessionForCheckIn(session);
-
-    if (!sessionValidation.valid) {
-        return sessionValidation;
-    }
-
-    const timeValidation = validateCheckInTime(session, currentTime);
-
-    if (!timeValidation.valid) {
-        return timeValidation
-    }
-
-    const existingAttendance = await findExistingAttendance(
-        studentId,
-        session._id
-    );
-
-    if (existingAttendance) {
-        return {
-            valid: false,
-            message: "Attendance already exists for this session"
-        };
-    }
-
-    const overlappingAttendance = await findOverlappingAttendance(
-        studentId,
-        session
-    );
-
-    if (overlappingAttendance) {
-        return {
-            valid: false,
-            message: "Student has an attendance conflict with another session"
-        };
-    }
-
-    return {
-        valid: true,
-        message: null
-    };
-};
-
-
-export const checkInStudent = async (
-  studentId,
-  session,
-  currentTime = new Date(),
-) => {
-  const validation = await validateStudentCheckIn(
-    studentId,
-    session,
-    currentTime,
-  );
-
-  if (!validation.valid) {
-    throw new Error(validation.message);
-  }
-
-  const attendance = await Attendance.create({
-    student: studentId,
-    session: session._id,
-    signIn: currentTime,
-    status: getAttendanceStatus(session, currentTime),
-  });
-
-  return attendance;
-};
-
-export const validateCheckoutTime = (
-  session,
-  currentTime = new Date()
-) => {
-  if (!session) {
-    return {
-      valid: false,
-      message: "Session not found"
-    };
-  }
-
-  const sessionStart = getSessionStartDateTime(session);
-
-  if (currentTime < sessionStart) {
-    return {
-      valid: false,
-      message: "Session has not started"
-    };
-  }
-
-  return {
-    valid: true,
-    message: null
-  };
-};
-
-export const checkOutStudent = async (
-  studentId,
-  session,
-  currentTime = new Date()
-) => {
-  const sessionValidation = validateSessionForCheckOut(session);
-
-  if (!sessionValidation.valid) {
-    throw new Error(sessionValidation.message);
-  }
-
-  const timeValidation = validateCheckoutTime(
-    session,
-    currentTime
-  );
-
-  if (!timeValidation.valid) {
-    throw new Error(timeValidation.message);
-  }
-
-  const attendance = await Attendance.findOne({
-    student: studentId,
-    session: session._id,
-    isValid: true
-  });
-
-  if (!attendance) {
-    throw new Error("Attendance not found");
-  }
-
-  if (attendance.signOut !== null) {
-    throw new Error("Attendance has already been checked out")
-  }
-
-  const sessionStart = getSessionStartDateTime(session);
-  const sessionEnd = getSessionEndDateTime(session);
-
-  const classMinutes = calculateClassMinutes(
-    attendance.signIn,
-    currentTime,
-    sessionStart,
-    sessionEnd
-  );
-
-  attendance.signOut = currentTime;
-  attendance.signOutMethod = "manual";
-
-  attendance.classAttended = hasMetAttendanceRequirement(
-    classMinutes,
-    sessionStart,
-    sessionEnd
-  );
-
-  await attendance.save();
-
-  return attendance;
-};
-
-export const invalidateSessionAttendances = async (
-  sessionId,
-  reason
-) => {
-  return await Attendance.updateMany(
-    {
-      session: sessionId,
-      isValid: true
-    },
-    {
-      $set: {
-        isValid: false,
-        invalidatedAt: new Date(),
-        invalidationReason: reason
-      }
-    }
-  );
-};
-
-export const restoreSessionAttendances = async (sessionId) => {
-  return await Attendance.updateMany(
-    {
-      session: sessionId,
-      isValid: false
-    },
-    {
-      $set: {
-        isValid: true,
-        invalidatedAt: null,
-        invalidationReason: null
-      }
-    }
-  );
-};
-
-export const validateSessionForCheckOut = (session) => {
-  if (!session) {
-    return {
-      valid: false,
-      message: "Session not found"
-    };
-  }
-
-  if (!["active", "completed"].includes(session.status)) {
-    return {
-      valid: false,
-      message: "Session is not available for checkout"
-    };
-  }
-
-  return {
-    valid: true,
-    message: null
-  };
-};
-</file>
-
 <file path="backend/services/auditLogService.js">
 import AuditLog from "../models/AuditLog.js";
 </file>
@@ -4118,6 +3499,39 @@ export const validateSessionDate = (
 };
 </file>
 
+<file path="backend/utils/attendanceCode.js">
+import crypto from "crypto";
+
+export const CODE_STEP_SECONDS = 30;
+
+const stepAt = (ms) => Math.floor(ms / (CODE_STEP_SECONDS * 1000));
+
+const codeForStep = (secret, step) => {
+  const hmac = crypto.createHmac("sha256", secret).update(String(step)).digest();
+  const offset = hmac[hmac.length - 1] & 0xf;
+  const num = hmac.readUInt32BE(offset) & 0x7fffffff;
+  return String(num % 1000000).padStart(6, "0");
+};
+
+export const getCurrentCode = (secret, now = Date.now()) => ({
+  code: codeForStep(secret, stepAt(now)),
+  expiresInSeconds: CODE_STEP_SECONDS - Math.floor((now / 1000) % CODE_STEP_SECONDS),
+});
+
+const safeEqual = (a, b) => {
+  const bufA = Buffer.from(a);
+  const bufB = Buffer.from(b);
+  return bufA.length === bufB.length && crypto.timingSafeEqual(bufA, bufB);
+};
+
+// Accepts the current code and the one just before it
+export const isCodeValid = (secret, submitted, now = Date.now()) => {
+  const step = stepAt(now);
+  const value = String(submitted || "").trim();
+  return [step, step - 1].some((s) => safeEqual(codeForStep(secret, s), value));
+};
+</file>
+
 <file path="backend/utils/attendanceUtils.js">
 import { MIN_ATTENDANCE_PERCENTAGE } from "../config/attendanceConfig.js";
 import { SCHOOL_END_TIME } from "../config/schoolConfig.js";
@@ -4166,6 +3580,68 @@ export const getSchoolEndDateTime = (date) => {
     date,
     SCHOOL_END_TIME
   );
+};
+</file>
+
+<file path="backend/utils/location.js">
+const EARTH_RADIUS_M = 6371000;
+const MAX_ACCURACY_M = 1000; // beyond this the reading is too vague to trust
+
+const toRad = (deg) => (deg * Math.PI) / 180;
+
+const distanceMeters = (lat1, lng1, lat2, lng2) => {
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return 2 * EARTH_RADIUS_M * Math.asin(Math.sqrt(a));
+};
+
+export const checkLocation = ({ latitude, longitude, accuracy }) => {
+  const campusLat = Number(process.env.CAMPUS_LATITUDE);
+  const campusLng = Number(process.env.CAMPUS_LONGITUDE);
+  const radius = Number(process.env.CAMPUS_RADIUS_METERS) || 300;
+
+  if (!Number.isFinite(campusLat) || !Number.isFinite(campusLng)) {
+    return { ok: false, message: "Campus location is not configured" };
+  }
+
+  const valid =
+    typeof latitude === "number" && Math.abs(latitude) <= 90 &&
+    typeof longitude === "number" && Math.abs(longitude) <= 180 &&
+    typeof accuracy === "number" && accuracy >= 0;
+
+  if (!valid) {
+    return { ok: false, message: "Your location is required to check in" };
+  }
+
+  if (accuracy > MAX_ACCURACY_M) {
+    return {
+      ok: false,
+      message:
+        "Your location is not precise enough. Turn on location services or try from your phone.",
+    };
+  }
+
+  const distance = distanceMeters(latitude, longitude, campusLat, campusLng);
+
+  if (distance > radius) {
+    return {
+      ok: false,
+      message: `You appear to be about ${Math.round(distance)} m from campus. You must be within ${radius} m to check in.`,
+    };
+  }
+
+  return {
+    ok: true,
+    details: {
+      latitude,
+      longitude,
+      accuracy,
+      distanceMeters: Math.round(distance),
+    },
+  };
 };
 </file>
 
@@ -4700,535 +4176,6 @@ document.addEventListener("DOMContentLoaded", () => {
 });
 </file>
 
-<file path="frontend/js/instructor.js">
-// Instructor dashboard: own schedule (with a roster for each session), own
-// timetables, and an attendance report for their classes.
-// Needs: common.js and report.js loaded first.
-document.addEventListener("DOMContentLoaded", () => {
-  const dashboard = document.getElementById("instructorDashboard");
-  const user = NIIT.getUser();
-
-  // The instructor section is in the page for every role
-  if (!dashboard || !user || user.role !== "instructor") {
-    return;
-  }
-
-  const {
-    api,
-    showToast,
-    withBusy,
-    el,
-    showPanel,
-    makeCell,
-    emptyRow,
-    loadingRow,
-    errorRow,
-    formatDate,
-    formatClock,
-    fillSelect,
-  } = NIIT;
-  const byId = (id) => document.getElementById(id);
-
-  // ---------- DOM ----------
-  const scheduleButton = byId("instructorScheduleButton");
-  const timetablesButton = byId("instructorTimetablesButton");
-  const reportButton = byId("instructorReportButton");
-
-  const fromInput = byId("instructorFrom");
-  const toInput = byId("instructorTo");
-  const classFilter = byId("instructorClassFilter");
-  const loadButton = byId("instructorLoadSchedule");
-  const scheduleBody = byId("instructorScheduleBody");
-  const timetablesBody = byId("instructorTimetablesBody");
-
-  const rosterDialog = byId("rosterDialog");
-  const rosterTitle = byId("rosterTitle");
-  const rosterSummary = byId("rosterSummary");
-  const rosterCounts = byId("rosterCounts");
-  const rosterError = byId("rosterError");
-  const rosterBody = byId("rosterBody");
-  const rosterRefresh = byId("rosterRefresh");
-  const rosterClose = byId("rosterClose");
-
-  // ---------- State ----------
-  const state = {
-    timetables: [],
-    entries: [],
-    today: "",
-    rosterSessionId: null,
-    datesSet: false,
-  };
-
-  // ---------- Dates ----------
-  const DAY_MS = 24 * 60 * 60 * 1000;
-
-  const todayLagos = () =>
-    new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(
-      new Date(),
-    );
-
-  const addDays = (key, days) =>
-    new Date(new Date(`${key}T00:00:00.000Z`).getTime() + days * DAY_MS)
-      .toISOString()
-      .slice(0, 10);
-
-  const weekday = (key) =>
-    new Date(`${key}T00:00:00.000Z`).toLocaleDateString("en-GB", {
-      timeZone: "UTC",
-      weekday: "short",
-    });
-
-  const slot = (item) => `${item.startTime}\u00a0\u2013\u00a0${item.endTime}`;
-
-  // ---------- Timetables (also feed the class / course filters) ----------
-  const loadTimetables = async () => {
-    const res = await api("/timetable");
-
-    if (!res.ok) {
-      showToast(res.data.message || "Could not load your timetables", "error");
-      return false;
-    }
-
-    state.timetables = res.data.timetables || [];
-
-    return true;
-  };
-
-  // The classes this instructor teaches, from their timetables
-  const myClasses = () => {
-    const seen = new Map();
-
-    state.timetables.forEach((timetable) => {
-      if (timetable.class && !seen.has(timetable.class._id)) {
-        seen.set(timetable.class._id, timetable.class);
-      }
-    });
-
-    return [...seen.values()].sort((a, b) => a.name.localeCompare(b.name));
-  };
-
-  const renderTimetables = () => {
-    timetablesBody.replaceChildren();
-
-    if (!state.timetables.length) {
-      timetablesBody.appendChild(
-        emptyRow(
-          6,
-          "You have no timetables yet. An administrator sets these up.",
-        ),
-      );
-      return;
-    }
-
-    state.timetables.forEach((timetable) => {
-      const row = document.createElement("tr");
-
-      row.append(
-        makeCell(timetable.course),
-        makeCell((timetable.class && timetable.class.name) || "Unassigned"),
-        makeCell(timetable.daysOfWeek.join(", ")),
-        makeCell(timetable.startTime),
-        makeCell(timetable.endTime),
-        makeCell(timetable.isActive ? "Active" : "Inactive"),
-      );
-
-      timetablesBody.appendChild(row);
-    });
-  };
-
-  // ---------- Schedule ----------
-  const detailLines = (entry) => {
-    const lines = [];
-
-    if (entry.reason) {
-      lines.push(`Reason: ${entry.reason}`);
-    }
-
-    if (entry.replacement) {
-      lines.push(
-        `Moved to ${weekday(entry.replacement.date)} ${formatDate(entry.replacement.date)}, ${entry.replacement.startTime}\u00a0\u2013\u00a0${entry.replacement.endTime}`,
-      );
-    } else if (entry.status === "postponed") {
-      lines.push("No replacement scheduled yet");
-    }
-
-    if (entry.original) {
-      lines.push(
-        `Replaces ${weekday(entry.original.date)} ${formatDate(entry.original.date)}, ${entry.original.startTime}\u00a0\u2013\u00a0${entry.original.endTime}`,
-      );
-    }
-
-    return lines;
-  };
-
-  const rosterButton = (entry) => {
-    const button = el("button", {
-      type: "button",
-      text: "Roster",
-      title: "See who has checked in",
-    });
-
-    button.addEventListener("click", () =>
-      withBusy(button, () => openRoster(entry)),
-    );
-
-    return button;
-  };
-
-  const renderSchedule = () => {
-    scheduleBody.replaceChildren();
-
-    if (!state.entries.length) {
-      scheduleBody.appendChild(
-        emptyRow(6, "No classes in this period. Try a different date range."),
-      );
-      return;
-    }
-
-    state.entries.forEach((entry) => {
-      const row = el("tr", {
-        className:
-          [
-            entry.isReplacement ? "replacement" : "",
-            entry.date === state.today ? "today" : "",
-          ]
-            .join(" ")
-            .trim() || undefined,
-      });
-
-      const dateCell = makeCell(
-        el(
-          "span",
-          {},
-          `${weekday(entry.date)} ${formatDate(entry.date)}`,
-          entry.date === state.today
-            ? el("span", { className: "badge badge-role", text: "Today" })
-            : null,
-        ),
-      );
-
-      const courseCell = makeCell(
-        el(
-          "span",
-          {},
-          entry.course,
-          entry.isReplacement
-            ? el("span", {
-                className: "badge badge-muted",
-                text: "Replacement",
-              })
-            : null,
-        ),
-      );
-
-      // Only days that already have a session record can show a roster; later
-      // days get theirs when the day comes
-      const rosterCell = entry.id
-        ? makeCell(rosterButton(entry))
-        : makeCell(
-            el("span", { className: "muted", text: "Opens on the day" }),
-          );
-
-      row.append(
-        dateCell,
-        makeCell(slot(entry)),
-        courseCell,
-        makeCell((entry.class && entry.class.name) || "Unassigned"),
-        makeCell(entry.status),
-        rosterCell,
-      );
-
-      scheduleBody.appendChild(row);
-    });
-  };
-
-  const loadSchedule = async () => {
-    const params = new URLSearchParams();
-
-    if (fromInput.value) {
-      params.set("from", fromInput.value);
-    }
-
-    if (toInput.value) {
-      params.set("to", toInput.value);
-    }
-
-    if (classFilter.value) {
-      params.set("class", classFilter.value);
-    }
-
-    scheduleBody.replaceChildren(loadingRow(6));
-
-    const res = await api(`/sessions/schedule?${params}`);
-
-    if (!res.ok) {
-      const message = res.data.message || "Could not load your schedule";
-
-      showToast(message, "error");
-      scheduleBody.replaceChildren(errorRow(6, message));
-      return;
-    }
-
-    state.entries = res.data.sessions || [];
-    state.today = res.data.today || "";
-
-    renderSchedule();
-  };
-
-  // ---------- Roster ----------
-  // A student with no record is "Not checked in" while the class is running,
-  // "Absent" once it has ended, and nothing special if it never took place
-  const statusOf = (item, info) => {
-    const record = item.attendance;
-
-    if (record) {
-      return record.isValid ? record.status : "Invalid";
-    }
-
-    if (
-      info.session.status === "cancelled" ||
-      info.session.status === "postponed"
-    ) {
-      return "-";
-    }
-
-    if (info.ended) {
-      return "Absent";
-    }
-
-    return info.started ? "Not checked in" : "Not started";
-  };
-
-  const attendedLabel = (record) => {
-    if (!record) {
-      return "-";
-    }
-
-    if (record.classAttended === true) {
-      return "Yes";
-    }
-
-    return record.classAttended === false ? "No" : "Pending";
-  };
-
-  const renderRoster = (info) => {
-    const { session } = info;
-    const statuses = info.roster.map((item) => statusOf(item, info));
-    const count = (label) => statuses.filter((s) => s === label).length;
-
-    rosterTitle.textContent = session.course;
-    rosterSummary.textContent = `${(session.class && session.class.name) || "No class"} \u00b7 ${weekday(session.date)} ${formatDate(session.date)}, ${slot(session)}`;
-
-    const missing = info.ended ? "Absent" : "Not checked in";
-    const parts = [
-      `Present ${count("present")}`,
-      `Late ${count("late")}`,
-      ...(session.status === "cancelled" || session.status === "postponed"
-        ? [`Session ${session.status}`]
-        : [`${missing} ${count(missing)}`]),
-      `Total ${info.roster.length}`,
-    ];
-
-    rosterCounts.textContent = parts.join(" \u00b7 ");
-
-    rosterBody.replaceChildren();
-
-    if (!info.roster.length) {
-      rosterBody.appendChild(
-        emptyRow(5, "No students are assigned to this class yet."),
-      );
-      return;
-    }
-
-    info.roster.forEach((item, index) => {
-      const record = item.attendance;
-      const row = document.createElement("tr");
-
-      row.append(
-        makeCell(item.student.name),
-        makeCell(statuses[index]),
-        makeCell(record && record.signIn ? formatClock(record.signIn) : "-"),
-        makeCell(record && record.signOut ? formatClock(record.signOut) : "-"),
-        makeCell(attendedLabel(record)),
-      );
-
-      rosterBody.appendChild(row);
-    });
-  };
-
-  const showRosterDialog = () =>
-    typeof rosterDialog.showModal === "function"
-      ? rosterDialog.showModal()
-      : rosterDialog.setAttribute("open", "");
-
-  const closeRosterDialog = () => {
-    if (typeof rosterDialog.close === "function") {
-      rosterDialog.close();
-    } else {
-      rosterDialog.removeAttribute("open");
-    }
-
-    state.rosterSessionId = null;
-  };
-
-  const loadRoster = async () => {
-    if (!state.rosterSessionId) {
-      return;
-    }
-
-    const res = await api(`/sessions/${state.rosterSessionId}/roster`);
-
-    if (!res.ok) {
-      // A toast would sit behind the open dialog, so show the error inside it
-      rosterError.textContent = res.data.message || "Could not load the roster";
-      return;
-    }
-
-    rosterError.textContent = "";
-    renderRoster(res.data);
-  };
-
-  const openRoster = async (entry) => {
-    state.rosterSessionId = entry.id;
-
-    rosterTitle.textContent = entry.course;
-    rosterSummary.textContent = "Loading...";
-    rosterCounts.textContent = "";
-    rosterError.textContent = "";
-    rosterBody.replaceChildren(loadingRow(5));
-
-    showRosterDialog();
-    await loadRoster();
-  };
-
-  // ---------- Panels ----------
-  const openSchedule = async () => {
-    showPanel("instructorScheduleContainer", scheduleButton);
-
-    if (!state.datesSet) {
-      state.datesSet = true;
-      fromInput.value = fromInput.value || todayLagos();
-      toInput.value = toInput.value || addDays(fromInput.value, 13);
-    }
-
-    await loadTimetables();
-
-    fillSelect(classFilter, myClasses(), {
-      placeholder: "All my classes",
-      selected: classFilter.value,
-    });
-
-    await loadSchedule();
-  };
-
-  const openTimetables = async () => {
-    showPanel("instructorTimetablesContainer", timetablesButton);
-    timetablesBody.replaceChildren(loadingRow(6));
-
-    if (await loadTimetables()) {
-      renderTimetables();
-    } else {
-      timetablesBody.replaceChildren(
-        errorRow(6, "Could not load your timetables"),
-      );
-    }
-  };
-
-  const report = NIIT.createReport({
-    path: "/reports/instructor/attendance",
-    classPlaceholder: "All my classes",
-    ids: {
-      course: "instCourse",
-      class: "instClass",
-      student: "instStudent",
-      date: "instDate",
-      courseList: "instCourseList",
-      studentList: "instStudentList",
-      apply: "instApply",
-      clear: "instClear",
-      export: "instExport",
-      tableBody: "instReportBody",
-      count: "instCount",
-      pager: "instPager",
-      prev: "instPrev",
-      next: "instNext",
-      pageInfo: "instPageInfo",
-    },
-    loadOptions: async () => {
-      const [students, timetablesOk] = await Promise.all([
-        api("/users/my-students"),
-        loadTimetables(),
-      ]);
-
-      return {
-        students: students.ok ? students.data.students || [] : [],
-        courses: [...new Set(state.timetables.map((t) => t.course))],
-        classes: myClasses(),
-        failed: !students.ok || !timetablesOk,
-      };
-    },
-  });
-
-  const openReport = async () => {
-    showPanel("instructorReportContainer", reportButton);
-    await report.open();
-  };
-
-  const summaryButton = byId("instructorSummaryButton");
-
-  const summary = NIIT.createSummary({
-    ids: {
-      class: "isumClass",
-      course: "isumCourse",
-      courseList: "isumCourseList",
-      from: "isumFrom",
-      to: "isumTo",
-      sort: "isumSort",
-      show: "isumShow",
-      export: "isumExport",
-      info: "isumInfo",
-      body: "isumBody",
-    },
-    loadOptions: async () => {
-      const ok = await loadTimetables();
-
-      return {
-        classes: myClasses(),
-        courses: [...new Set(state.timetables.map((t) => t.course))],
-        failed: !ok,
-      };
-    },
-  });
-
-  const openSummary = async () => {
-    showPanel("instructorSummaryContainer", summaryButton);
-    await summary.open();
-  };
-
-  // ---------- Wire up ----------
-  summaryButton.addEventListener("click", openSummary);
-  scheduleButton.addEventListener("click", openSchedule);
-  timetablesButton.addEventListener("click", openTimetables);
-  reportButton.addEventListener("click", openReport);
-
-  loadButton.addEventListener("click", () =>
-    withBusy(loadButton, loadSchedule),
-  );
-  classFilter.addEventListener("change", loadSchedule);
-
-  rosterRefresh.addEventListener("click", () =>
-    withBusy(rosterRefresh, loadRoster),
-  );
-  rosterClose.addEventListener("click", closeRosterDialog);
-  rosterDialog.addEventListener("close", () => {
-    state.rosterSessionId = null;
-  });
-
-  // Start on the schedule: it's what an instructor opens the page to see
-  openSchedule();
-});
-</file>
-
 <file path="frontend/js/notifications.js">
 // Notification bell: an unread count in the top bar and a dropdown inbox for
 // the signed-in user (any role). Notices are created by the server when an
@@ -5473,1495 +4420,6 @@ document.addEventListener("DOMContentLoaded", () => {
 
   setCount(0);
   poll();
-});
-</file>
-
-<file path="frontend/js/report.js">
-// Shared attendance report: combinable filters, paging and CSV export.
-// Used by the admin and instructor dashboards; each passes its own endpoint,
-// element ids and a function that loads the filter options.
-// Needs: common.js (NIIT helpers) loaded first.
-(() => {
-  const {
-    api,
-    showToast,
-    withBusy,
-    el,
-    createAutocomplete,
-    buildAttendanceRow,
-    emptyRow,
-    loadingRow,
-    errorRow,
-    formatDateTime,
-    fillSelect,
-  } = NIIT;
-
-  const PAGE_SIZE = 50; // rows per page on screen
-  const EXPORT_PAGE_SIZE = 200; // the server's maximum, used to export fast
-  const EXPORT_MAX = 20000; // beyond this, ask to narrow the filters
-
-  // ---------- CSV ----------
-  // Spreadsheet apps run text that starts with = + - @ as a formula, so such
-  // values (a student could have typed any name) are prefixed with a quote.
-  const csvCell = (value) => {
-    let text = value === null || value === undefined ? "" : String(value);
-
-    if (/^[=+\-@\t\r]/.test(text)) {
-      text = `'${text}`;
-    }
-
-    return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
-  };
-
-  const CSV_HEADERS = [
-    "Student",
-    "Email",
-    "Course",
-    "Class",
-    "Date",
-    "Session start",
-    "Session end",
-    "Sign in",
-    "Sign out",
-    "Sign out method",
-    "Status",
-    "Class attended",
-    "Valid",
-    "Invalid reason",
-  ];
-
-  const classNameOf = (record) =>
-    (record.session &&
-      record.session.timetable &&
-      record.session.timetable.class &&
-      record.session.timetable.class.name) ||
-    "";
-
-  const csvRow = (record) => {
-    const session = record.session || {};
-    const student = record.student || {};
-
-    let attended = "Pending";
-
-    if (record.classAttended === true) {
-      attended = "Yes";
-    } else if (record.classAttended === false) {
-      attended = "No";
-    }
-
-    return [
-      student.name || "",
-      student.email || "",
-      session.course || "",
-      classNameOf(record),
-      session.date ? new Date(session.date).toISOString().slice(0, 10) : "",
-      session.startTime || "",
-      session.endTime || "",
-      record.signIn ? formatDateTime(record.signIn) : "",
-      record.signOut ? formatDateTime(record.signOut) : "",
-      record.signOutMethod || "",
-      record.status || "",
-      attended,
-      record.isValid ? "Valid" : "Invalid",
-      record.invalidationReason || "",
-    ]
-      .map(csvCell)
-      .join(",");
-  };
-
-  // Downloads lines of CSV text as a file
-  const downloadLines = (filename, lines) => {
-    // The BOM makes Excel read the file as UTF-8 (names with accents)
-    const blob = new Blob([`\uFEFF${lines.join("\r\n")}`], {
-      type: "text/csv;charset=utf-8",
-    });
-    const url = URL.createObjectURL(blob);
-    const link = el("a", { href: url, download: filename });
-
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  };
-
-  const todayLagos = () =>
-    new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(
-      new Date(),
-    );
-
-  const downloadCsv = (records) =>
-    downloadLines(`attendance-${todayLagos()}.csv`, [
-      CSV_HEADERS.map(csvCell).join(","),
-      ...records.map(csvRow),
-    ]);
-
-  NIIT.csvCell = csvCell;
-  NIIT.downloadCsvLines = downloadLines;
-
-  // ---------- The report ----------
-  // ids: { course, class, student, instructor?, date, courseList, studentList,
-  //        instructorList?, apply, clear, export, tableBody, count, pager,
-  //        prev, next, pageInfo }  (element ids; instructor ones are optional)
-  // loadOptions: async () => ({ students, instructors, courses, classes, failed })
-  NIIT.createReport = ({
-    path,
-    ids,
-    columns = 11,
-    classPlaceholder = "All classes",
-    loadOptions,
-  }) => {
-    const $ = (key) => (ids[key] ? document.getElementById(ids[key]) : null);
-
-    const courseInput = $("course");
-    const classSelect = $("class");
-    const studentInput = $("student");
-    const instructorInput = $("instructor"); // admin only
-    const dateInput = $("date");
-    const tableBody = $("tableBody");
-    const countLine = $("count");
-    const pager = $("pager");
-    const prevButton = $("prev");
-    const nextButton = $("next");
-    const pageInfo = $("pageInfo");
-    const lists = ["courseList", "studentList", "instructorList"]
-      .map($)
-      .filter(Boolean);
-
-    // query = the filters last applied with "Filter" (page changes and export
-    // use these, not whatever is half-typed in the boxes)
-    const state = {
-      students: [],
-      instructors: [],
-      courses: [],
-      query: "",
-      pagination: { page: 1, limit: PAGE_SIZE, total: 0, totalPages: 1 },
-    };
-
-    // ---------- Filters ----------
-    createAutocomplete({
-      input: courseInput,
-      list: $("courseList"),
-      getItems: () => state.courses,
-    });
-
-    // A student / instructor must be picked from the list so we have their id;
-    // typing again invalidates the earlier pick
-    createAutocomplete({
-      input: studentInput,
-      list: $("studentList"),
-      getItems: () => state.students,
-      getLabel: (student) => student.name,
-      onType: () => {
-        studentInput.dataset.studentId = "";
-      },
-      onSelect: (student) => {
-        studentInput.dataset.studentId = student._id;
-      },
-    });
-
-    if (instructorInput) {
-      createAutocomplete({
-        input: instructorInput,
-        list: $("instructorList"),
-        getItems: () => state.instructors,
-        getLabel: (instructor) => instructor.name,
-        onType: () => {
-          instructorInput.dataset.instructorId = "";
-        },
-        onSelect: (instructor) => {
-          instructorInput.dataset.instructorId = instructor._id;
-        },
-      });
-    }
-
-    const clearFilters = () => {
-      courseInput.value = "";
-      classSelect.value = "";
-      studentInput.value = "";
-      studentInput.dataset.studentId = "";
-      dateInput.value = "";
-
-      if (instructorInput) {
-        instructorInput.value = "";
-        instructorInput.dataset.instructorId = "";
-      }
-
-      lists.forEach((list) => (list.innerHTML = ""));
-    };
-
-    // Returns { query } (possibly empty = everything) or { error }
-    const buildQuery = () => {
-      if (studentInput.value.trim() && !studentInput.dataset.studentId) {
-        return { error: "Please choose a student from the suggestions" };
-      }
-
-      if (
-        instructorInput &&
-        instructorInput.value.trim() &&
-        !instructorInput.dataset.instructorId
-      ) {
-        return { error: "Please choose an instructor from the suggestions" };
-      }
-
-      const params = new URLSearchParams();
-      const add = (name, value) => value && params.set(name, value);
-
-      add("course", courseInput.value.trim());
-      add("class", classSelect.value);
-      add("student", studentInput.dataset.studentId);
-      add("date", dateInput.value);
-
-      if (instructorInput) {
-        add("instructor", instructorInput.dataset.instructorId);
-      }
-
-      return { query: params.toString() };
-    };
-
-    const showLoading = () => tableBody.replaceChildren(loadingRow(columns));
-
-    // ---------- Data ----------
-    const applyOptions = (options) => {
-      state.students = options.students || [];
-      state.instructors = options.instructors || [];
-      state.courses = options.courses || [];
-
-      fillSelect(classSelect, options.classes || [], {
-        placeholder: classPlaceholder,
-        selected: classSelect.value,
-      });
-
-      if (options.failed) {
-        showToast("Some filter options could not be loaded", "error");
-      }
-    };
-
-    const fetchReport = (query = "", page = 1, limit = PAGE_SIZE) => {
-      const params = new URLSearchParams(query);
-
-      params.set("page", String(page));
-      params.set("limit", String(limit));
-
-      return api(`${path}?${params}`);
-    };
-
-    // ---------- Render ----------
-    const renderRows = (records = []) => {
-      const studentNames = new Map(state.students.map((s) => [s._id, s.name]));
-
-      tableBody.replaceChildren();
-
-      if (!records.length) {
-        tableBody.appendChild(
-          emptyRow(columns, "No attendance records found."),
-        );
-        return;
-      }
-
-      records.forEach((record) => {
-        const studentId =
-          (record.student && record.student._id) || record.student;
-        const studentName =
-          (record.student && record.student.name) ||
-          studentNames.get(studentId) ||
-          studentId;
-
-        tableBody.appendChild(
-          buildAttendanceRow(record, {
-            studentName,
-            className: classNameOf(record),
-          }),
-        );
-      });
-    };
-
-    const renderPager = () => {
-      const { page, limit, total, totalPages } = state.pagination;
-
-      countLine.textContent = total
-        ? `Showing ${(page - 1) * limit + 1}\u2013${Math.min(page * limit, total)} of ${total} ${total === 1 ? "record" : "records"}`
-        : "0 records";
-
-      pager.hidden = totalPages <= 1;
-      pageInfo.textContent = `Page ${page} of ${totalPages}`;
-      prevButton.disabled = page <= 1;
-      nextButton.disabled = page >= totalPages;
-    };
-
-    const showReport = (res) => {
-      if (!res.ok) {
-        const message = res.data.message || "Could not load attendance";
-
-        showToast(message, "error");
-        tableBody.replaceChildren(errorRow(columns, message));
-        return;
-      }
-
-      state.pagination = res.data.pagination || state.pagination;
-
-      renderRows(res.data.attendance);
-      renderPager();
-    };
-
-    // ---------- Export ----------
-    // Collects every record matching the applied filters, one server page at a
-    // time. Returns the records, or null after showing why it can't.
-    const fetchAllRecords = async () => {
-      const first = await fetchReport(state.query, 1, EXPORT_PAGE_SIZE);
-
-      if (!first.ok) {
-        showToast(first.data.message || "Could not export", "error");
-        return null;
-      }
-
-      const { total, totalPages } = first.data.pagination;
-
-      if (!total) {
-        showToast("There are no records to export", "error");
-        return null;
-      }
-
-      if (total > EXPORT_MAX) {
-        showToast(
-          `${total} records is too many to export at once. Narrow the filters (for example by class or date) and try again.`,
-          "error",
-        );
-        return null;
-      }
-
-      let records = first.data.attendance;
-
-      for (let page = 2; page <= totalPages; page++) {
-        const res = await fetchReport(state.query, page, EXPORT_PAGE_SIZE);
-
-        if (!res.ok) {
-          showToast(res.data.message || "Could not export", "error");
-          return null;
-        }
-
-        records = records.concat(res.data.attendance);
-      }
-
-      return records;
-    };
-
-    // ---------- Wire up ----------
-    $("apply").addEventListener("click", () =>
-      withBusy($("apply"), async () => {
-        const { query, error } = buildQuery();
-
-        if (error) {
-          showToast(error, "error");
-          return;
-        }
-
-        state.query = query;
-        showLoading();
-        showReport(await fetchReport(query));
-      }),
-    );
-
-    $("clear").addEventListener("click", () =>
-      withBusy($("clear"), async () => {
-        clearFilters();
-        state.query = "";
-        showLoading();
-        showReport(await fetchReport());
-      }),
-    );
-
-    $("export").addEventListener("click", () =>
-      withBusy($("export"), async () => {
-        const records = await fetchAllRecords();
-
-        if (records) {
-          downloadCsv(records);
-        }
-      }),
-    );
-
-    // Not withBusy: the pager decides which buttons are enabled for the new
-    // page (e.g. Next is disabled on the last page), and withBusy would turn
-    // the clicked button back on afterwards.
-    const goToPage = async (page) => {
-      prevButton.disabled = true;
-      nextButton.disabled = true;
-      showLoading();
-
-      const res = await fetchReport(state.query, page);
-
-      showReport(res);
-
-      if (!res.ok) {
-        renderPager(); // keep the current page's buttons as they were
-      }
-    };
-
-    prevButton.addEventListener("click", () =>
-      goToPage(state.pagination.page - 1),
-    );
-    nextButton.addEventListener("click", () =>
-      goToPage(state.pagination.page + 1),
-    );
-
-    return {
-      // Loads the filter options and the first page together, renders once
-      open: async () => {
-        showLoading();
-
-        const [options, report] = await Promise.all([
-          loadOptions(),
-          fetchReport(state.query),
-        ]);
-
-        applyOptions(options);
-        showReport(report);
-      },
-    };
-  };
-})();
-</file>
-
-<file path="frontend/js/sessions.js">
-// Admin: schedule view. Postpone or cancel a class day, schedule / reschedule /
-// cancel a replacement, and undo postponements and cancellations.
-// The server decides which actions each row allows (entry.actions); this file
-// only shows them and sends the right request.
-// Needs: common.js (NIIT helpers) loaded first.
-document.addEventListener("DOMContentLoaded", () => {
-  if (!document.getElementById("sessionsContainer")) {
-    return;
-  }
-
-  const {
-    api,
-    showToast,
-    withBusy,
-    el,
-    showPanel,
-    makeCell,
-    emptyRow,
-    loadingRow,
-    errorRow,
-    formatDate,
-    getClasses,
-    fillSelect,
-  } = NIIT;
-  const byId = (id) => document.getElementById(id);
-
-  // ---------- DOM ----------
-  const openButton = byId("manageSessionsButton");
-  const fromInput = byId("sessionFrom");
-  const toInput = byId("sessionTo");
-  const classFilter = byId("sessionClassFilter");
-  const loadButton = byId("loadSessionsButton");
-  const tableBody = byId("sessionsTableBody");
-
-  const dialog = byId("sessionDialog");
-  const dialogForm = byId("sessionDialogForm");
-  const dialogTitle = byId("sessionDialogTitle");
-  const dialogSummary = byId("sessionDialogSummary");
-  const dialogError = byId("sessionDialogError");
-  const dialogCancel = byId("sessionDialogCancel");
-  const dialogConfirm = byId("sessionDialogConfirm");
-  const reasonGroup = byId("sessionReasonGroup");
-  const reasonInput = byId("sessionReason");
-  const replacementRow = byId("scheduleReplacementRow");
-  const replacementToggle = byId("scheduleReplacement");
-  const replacementFields = byId("replacementFields");
-  const replacementDate = byId("replacementDate");
-  const replacementStart = byId("replacementStart");
-  const replacementEnd = byId("replacementEnd");
-
-  // ---------- State ----------
-  const state = { entries: [], today: "", pending: null, opened: false };
-
-  // ---------- Dates ----------
-  const DAY_MS = 24 * 60 * 60 * 1000;
-
-  const todayLagos = () =>
-    new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(
-      new Date(),
-    );
-
-  const addDays = (key, days) =>
-    new Date(new Date(`${key}T00:00:00.000Z`).getTime() + days * DAY_MS)
-      .toISOString()
-      .slice(0, 10);
-
-  const weekday = (key) =>
-    new Date(`${key}T00:00:00.000Z`).toLocaleDateString("en-GB", {
-      timeZone: "UTC",
-      weekday: "short",
-    });
-
-  const slot = (item) => `${item.startTime}\u00a0\u2013\u00a0${item.endTime}`;
-
-  const laterOf = (a, b) => (a > b ? a : b);
-
-  // ---------- What each action looks like ----------
-  // replacement: "optional" shows a checkbox, "required" always asks for it
-  const ACTIONS = {
-    postpone: {
-      label: "Postpone",
-      title: "Postpone session",
-      confirm: "Postpone",
-      reason: true,
-      replacement: "optional",
-      warning:
-        "Attendance already recorded for this session will be marked invalid.",
-    },
-    cancel: {
-      label: "Cancel class",
-      title: "Cancel session",
-      confirm: "Cancel session",
-      reason: true,
-      danger: true,
-      warning:
-        "Attendance already recorded for this session will be marked invalid.",
-    },
-    add_replacement: {
-      label: "Add replacement",
-      title: "Schedule a replacement session",
-      confirm: "Schedule",
-      reason: false,
-      replacement: "required",
-    },
-    reschedule: {
-      label: "Reschedule",
-      title: "Reschedule replacement session",
-      confirm: "Reschedule",
-      reason: true,
-      replacement: "required",
-      warning: "Any attendance already recorded for it will be deleted.",
-    },
-    cancel_replacement: {
-      label: "Cancel replacement",
-      title: "Cancel replacement session",
-      confirm: "Cancel replacement",
-      reason: true,
-      danger: true,
-      warning:
-        "The original session stays postponed, with no replacement scheduled.",
-    },
-    undo_postponement: {
-      label: "Undo postponement",
-      ask: "Undo this postponement? Its replacement session (if any) will be removed.",
-    },
-    undo_cancellation: {
-      label: "Undo cancellation",
-      ask: "Undo this cancellation and restore the session?",
-    },
-  };
-
-  // ---------- Requests ----------
-  // Turns an action + row + form values into the API call. Days that have no
-  // session record yet are addressed by timetable + date ("occurrence").
-  const requestFor = (action, entry, values = {}) => {
-    const reason = values.reason || undefined;
-    const replacement = values.withReplacement
-      ? {
-          replacementDate: values.date,
-          replacementStartTime: values.start,
-          replacementEndTime: values.end,
-        }
-      : {};
-
-    switch (action) {
-      case "postpone":
-        return entry.id
-          ? {
-              path: `/sessions/${entry.id}/postpone`,
-              body: { reason, ...replacement },
-            }
-          : {
-              path: "/sessions/postpone-occurrence",
-              body: {
-                timetable: entry.timetable,
-                date: entry.date,
-                reason,
-                ...replacement,
-              },
-            };
-
-      case "cancel":
-        return entry.id
-          ? { path: `/sessions/${entry.id}/cancel`, body: { reason } }
-          : {
-              path: "/sessions/cancel-occurrence",
-              body: { timetable: entry.timetable, date: entry.date, reason },
-            };
-
-      // A postponed original gets its replacement; a replacement row is
-      // itself rescheduled. Both go through the postpone endpoint.
-      case "add_replacement":
-      case "reschedule":
-        return {
-          path: `/sessions/${entry.id}/postpone`,
-          body: { reason, ...replacement },
-        };
-
-      case "cancel_replacement":
-        return {
-          path: `/sessions/${entry.id}/cancel-replacement`,
-          body: { reason },
-        };
-
-      case "undo_postponement":
-        return { path: `/sessions/${entry.id}/undo-postponement`, body: {} };
-
-      case "undo_cancellation":
-        return { path: `/sessions/${entry.id}/undo-cancellation`, body: {} };
-
-      default:
-        throw new Error(`Unknown action: ${action}`);
-    }
-  };
-
-  const send = (request) =>
-    api(request.path, { method: "PATCH", body: request.body });
-
-  // ---------- Table ----------
-  const detailLines = (entry) => {
-    const lines = [];
-
-    if (entry.reason) {
-      lines.push(`Reason: ${entry.reason}`);
-    }
-
-    if (entry.replacement) {
-      lines.push(
-        `Moved to ${weekday(entry.replacement.date)} ${formatDate(entry.replacement.date)}, ${entry.replacement.startTime}\u00a0\u2013\u00a0${entry.replacement.endTime}`,
-      );
-    } else if (entry.status === "postponed") {
-      lines.push("No replacement scheduled yet");
-    }
-
-    if (entry.original) {
-      lines.push(
-        `Replaces ${weekday(entry.original.date)} ${formatDate(entry.original.date)}, ${entry.original.startTime}\u00a0\u2013\u00a0${entry.original.endTime}`,
-      );
-    }
-
-    return lines;
-  };
-
-  const actionButton = (action, entry) => {
-    const button = el("button", {
-      type: "button",
-      text: ACTIONS[action].label,
-      className: ACTIONS[action].danger ? "btn-danger-outline" : undefined,
-    });
-
-    button.addEventListener("click", () =>
-      withBusy(button, async () => {
-        if (ACTIONS[action].ask) {
-          await runDirect(action, entry);
-        } else {
-          openDialog(action, entry);
-        }
-      }),
-    );
-
-    return button;
-  };
-
-  const renderRows = () => {
-    tableBody.replaceChildren();
-
-    if (!state.entries.length) {
-      tableBody.appendChild(
-        emptyRow(
-          7,
-          "No classes in this period. Check the dates, and that active timetables cover them.",
-        ),
-      );
-      return;
-    }
-
-    state.entries.forEach((entry) => {
-      const row = el("tr", {
-        className:
-          [
-            entry.isReplacement ? "replacement" : "",
-            entry.date === state.today ? "today" : "",
-          ]
-            .join(" ")
-            .trim() || undefined,
-      });
-
-      const dateCell = makeCell(
-        el(
-          "span",
-          {},
-          `${weekday(entry.date)} ${formatDate(entry.date)}`,
-          entry.date === state.today
-            ? el("span", { className: "badge badge-role", text: "Today" })
-            : null,
-        ),
-      );
-
-      const courseCell = makeCell(
-        el(
-          "span",
-          {},
-          entry.course,
-          entry.isReplacement
-            ? el("span", {
-                className: "badge badge-muted",
-                text: "Replacement",
-              })
-            : null,
-        ),
-      );
-
-      const actionsCell = makeCell("");
-
-      entry.actions.forEach((action) =>
-        actionsCell.appendChild(actionButton(action, entry)),
-      );
-
-      row.append(
-        dateCell,
-        makeCell(slot(entry)),
-        courseCell,
-        makeCell((entry.class && entry.class.name) || "Unassigned"),
-        makeCell((entry.instructor && entry.instructor.name) || "N/A"),
-        makeCell(entry.status),
-        actionsCell,
-      );
-
-      tableBody.appendChild(row);
-    });
-  };
-
-  // ---------- Data ----------
-  const load = async () => {
-    const params = new URLSearchParams();
-
-    if (fromInput.value) {
-      params.set("from", fromInput.value);
-    }
-
-    if (toInput.value) {
-      params.set("to", toInput.value);
-    }
-
-    if (classFilter.value) {
-      params.set("class", classFilter.value);
-    }
-
-    tableBody.replaceChildren(loadingRow(7));
-
-    const res = await api(`/sessions/schedule?${params}`);
-
-    if (!res.ok) {
-      const message = res.data.message || "Could not load sessions";
-
-      showToast(message, "error");
-      tableBody.replaceChildren(errorRow(7, message));
-      return;
-    }
-
-    state.entries = res.data.sessions || [];
-    state.today = res.data.today || "";
-
-    renderRows();
-  };
-
-  const loadFilterClasses = async () => {
-    const { classes, error } = await getClasses();
-
-    if (error) {
-      showToast(error, "error");
-    }
-
-    fillSelect(classFilter, classes, {
-      placeholder: "All classes",
-      selected: classFilter.value,
-    });
-  };
-
-  // ---------- Undo (no form needed) ----------
-  const runDirect = async (action, entry) => {
-    if (!window.confirm(ACTIONS[action].ask)) {
-      return;
-    }
-
-    const res = await send(requestFor(action, entry));
-
-    showToast(
-      res.data.message || (res.ok ? "Done" : "Request failed"),
-      res.ok ? "success" : "error",
-    );
-
-    if (res.ok) {
-      await load();
-    }
-  };
-
-  // ---------- Dialog ----------
-  const showDialog = () =>
-    typeof dialog.showModal === "function"
-      ? dialog.showModal()
-      : dialog.setAttribute("open", "");
-
-  const closeDialog = () => {
-    if (typeof dialog.close === "function") {
-      dialog.close();
-    } else {
-      dialog.removeAttribute("open");
-    }
-
-    state.pending = null;
-  };
-
-  const syncReplacementFields = () => {
-    const config = ACTIONS[state.pending.action];
-    const needed =
-      config.replacement === "required" ||
-      (config.replacement === "optional" && replacementToggle.checked);
-
-    replacementFields.hidden = !needed;
-  };
-
-  const openDialog = (action, entry) => {
-    const config = ACTIONS[action];
-
-    state.pending = { action, entry };
-
-    dialogTitle.textContent = config.title;
-    dialogSummary.replaceChildren(
-      ...[
-        el("div", {
-          text: `${entry.course} \u00b7 ${(entry.class && entry.class.name) || "No class"} \u00b7 ${weekday(entry.date)} ${formatDate(entry.date)}, ${slot(entry)}`,
-        }),
-        config.warning
-          ? el("div", { className: "dialog-warning", text: config.warning })
-          : null,
-      ].filter(Boolean),
-    );
-
-    dialogError.textContent = "";
-    reasonInput.value = "";
-    reasonGroup.hidden = !config.reason;
-
-    replacementRow.hidden = config.replacement !== "optional";
-    replacementToggle.checked = true;
-
-    // A replacement can't be earlier than today or than the original session
-    const earliest = laterOf(
-      state.today,
-      entry.original ? entry.original.date : entry.date,
-    );
-
-    replacementDate.min = earliest;
-    replacementDate.value = action === "reschedule" ? entry.date : "";
-    replacementStart.value = entry.startTime;
-    replacementEnd.value = entry.endTime;
-
-    dialogConfirm.textContent = config.confirm;
-    dialogConfirm.classList.toggle("btn-danger", Boolean(config.danger));
-
-    syncReplacementFields();
-    showDialog();
-  };
-
-  // Returns { values } or { error }
-  const readDialog = () => {
-    const { action, entry } = state.pending;
-    const config = ACTIONS[action];
-    const withReplacement =
-      config.replacement === "required" ||
-      (config.replacement === "optional" && replacementToggle.checked);
-
-    const values = {
-      reason: config.reason ? reasonInput.value.trim() : "",
-      withReplacement,
-      date: replacementDate.value,
-      start: replacementStart.value,
-      end: replacementEnd.value,
-    };
-
-    if (!withReplacement) {
-      return { values };
-    }
-
-    if (!values.date || !values.start || !values.end) {
-      return { error: "Enter the replacement date, start time and end time." };
-    }
-
-    if (values.end <= values.start) {
-      return { error: "The end time must be after the start time." };
-    }
-
-    if (new Date(`${values.date}T${values.start}:00+01:00`) <= new Date()) {
-      return { error: "The replacement must be scheduled for a future time." };
-    }
-
-    const earliest = laterOf(
-      state.today,
-      entry.original ? entry.original.date : entry.date,
-    );
-
-    if (values.date < earliest) {
-      return {
-        error: "The replacement can't be before the original session.",
-      };
-    }
-
-    return { values };
-  };
-
-  const submitDialog = async (event) => {
-    event.preventDefault();
-
-    if (!state.pending) {
-      return;
-    }
-
-    const { values, error } = readDialog();
-
-    if (error) {
-      dialogError.textContent = error;
-      return;
-    }
-
-    dialogError.textContent = "";
-
-    await withBusy(dialogConfirm, async () => {
-      const { action, entry } = state.pending;
-      const res = await send(requestFor(action, entry, values));
-
-      if (!res.ok) {
-        // The toast would sit behind the open dialog, so show the error here
-        dialogError.textContent = res.data.message || "Request failed";
-        return;
-      }
-
-      closeDialog();
-      showToast(res.data.message || "Done");
-      await load();
-    });
-  };
-
-  // ---------- Wire up ----------
-  openButton.addEventListener("click", async () => {
-    showPanel("sessionsContainer", openButton);
-
-    if (!state.opened) {
-      state.opened = true;
-      fromInput.value = fromInput.value || todayLagos();
-      toInput.value = toInput.value || addDays(fromInput.value, 13);
-    }
-
-    await Promise.all([loadFilterClasses(), load()]);
-  });
-
-  loadButton.addEventListener("click", () => withBusy(loadButton, load));
-  classFilter.addEventListener("change", load);
-
-  replacementToggle.addEventListener("change", () => {
-    if (state.pending) {
-      syncReplacementFields();
-    }
-  });
-
-  dialogForm.addEventListener("submit", submitDialog);
-  dialogCancel.addEventListener("click", closeDialog);
-  dialog.addEventListener("close", () => {
-    state.pending = null;
-  });
-});
-</file>
-
-<file path="frontend/js/student.js">
-// Student dashboard: current session (check in / out), summary numbers and
-// the student's own attendance history with course / date filters.
-// Needs: common.js (NIIT helpers) loaded first.
-document.addEventListener("DOMContentLoaded", () => {
-  const {
-    api,
-    showToast,
-    withBusy,
-    el,
-    createAutocomplete,
-    getUser,
-    formatClock,
-    buildAttendanceRow,
-    emptyRow,
-    loadingRow,
-    errorRow,
-    makeCell,
-  } = NIIT;
-  const byId = (id) => document.getElementById(id);
-
-  // The student section is in the page for every role, so check who is signed in
-  const user = getUser();
-
-  if (!byId("studentDashboard") || !user || user.role !== "student") {
-    return;
-  }
-
-  const REPORT_PATH = "/reports/student/attendance";
-  const SUMMARY_PATH = "/reports/student/summary";
-  const TARGET_RATE = 75; // rate that gets a green badge; half of it amber
-  const POLL_MS = 30000; // how often the session card refreshes itself
-
-  // ---------- DOM ----------
-  const dashboard = byId("studentDashboard");
-  const sessionBox = byId("currentSession");
-  const courseInput = byId("studentCourseFilter");
-  const courseList = byId("studentCourseSuggestions");
-  const dateInput = byId("studentDateFilter");
-  const filterButton = byId("filterStudentAttendanceButton");
-  const clearButton = byId("clearStudentAttendanceFiltersButton");
-  const tableBody = byId("studentAttendanceTableBody");
-
-  // The summary row isn't in the HTML; it is added under the page subtitle
-  const summary = el("div", { id: "studentSummary", className: "stat-row" });
-  dashboard.querySelector(".page-subtitle").after(summary);
-
-  // Per-course breakdown, shown under the tiles when there is more than one
-  const courseSummary = el("div", { id: "studentCourseSummary" });
-  summary.after(courseSummary);
-
-  // ---------- State ----------
-  const state = {
-    records: [], // all of this student's attendance records
-    courses: [], // course names for the filter search box
-    session: null, // today's active session, if any
-    sessionError: "", // set when the session could not be loaded
-    sessionRetry: true, // false when trying again can't help (e.g. no class yet)
-    summary: null, // server-side totals, including sessions never attended
-  };
-
-  // ---------- Summary ----------
-  // Comes from the server so it can count sessions the student never signed in
-  // to (those have no attendance record to count on this side).
-  const rateTone = (rate) => {
-    if (rate >= TARGET_RATE) {
-      return "success";
-    }
-
-    return rate >= TARGET_RATE / 2 ? "warn" : "danger";
-  };
-
-  const rateText = (rate) =>
-    rate === null || rate === undefined ? "-" : `${rate}%`;
-
-  const tile = (label, value, tone) =>
-    el(
-      "div",
-      { className: `stat${tone ? ` stat-${tone}` : ""}` },
-      el("div", { className: "stat-value", text: String(value) }),
-      el("div", { className: "stat-label", text: label }),
-    );
-
-  const renderSummary = () => {
-    const data = state.summary;
-
-    if (!data) {
-      summary.replaceChildren();
-      courseSummary.replaceChildren();
-      return;
-    }
-
-    summary.replaceChildren(
-      tile(
-        "Attendance rate",
-        rateText(data.rate),
-        data.rate === null ? "" : rateTone(data.rate),
-      ),
-      tile("Sessions held", data.held),
-      tile("On time", data.present),
-      tile("Late", data.late),
-      tile("Absent", data.absent, data.absent ? "danger" : ""),
-    );
-
-    if (!data.byCourse || data.byCourse.length < 2) {
-      courseSummary.replaceChildren();
-      return;
-    }
-
-    const body = document.createElement("tbody");
-
-    data.byCourse.forEach((course) => {
-      const row = document.createElement("tr");
-
-      row.append(
-        makeCell(course.course),
-        makeCell(String(course.held)),
-        makeCell(String(course.present)),
-        makeCell(String(course.late)),
-        makeCell(String(course.absent)),
-        makeCell(
-          course.rate === null
-            ? "-"
-            : el("span", {
-                className: `badge badge-${rateTone(course.rate)}`,
-                text: `${course.rate}%`,
-              }),
-        ),
-      );
-
-      body.appendChild(row);
-    });
-
-    const head = document.createElement("thead");
-    const headRow = document.createElement("tr");
-
-    ["Course", "Held", "On time", "Late", "Absent", "Rate"].forEach((label) =>
-      headRow.appendChild(el("th", { scope: "col", text: label })),
-    );
-    head.appendChild(headRow);
-
-    courseSummary.replaceChildren(
-      el("h3", { text: "By course" }),
-      el(
-        "div",
-        { className: "table-scroll" },
-        el("table", { className: "report-table" }, head, body),
-      ),
-    );
-  };
-
-  // ---------- Current session ----------
-  // Session dates are stored as the Lagos calendar day, times as "HH:mm" (WAT, UTC+1)
-  const sessionWindow = (session) => {
-    const day = String(session.date).slice(0, 10);
-
-    return {
-      start: new Date(`${day}T${session.startTime}:00+01:00`),
-      end: new Date(`${day}T${session.endTime}:00+01:00`),
-    };
-  };
-
-  // Works out what the card should say and which buttons are usable.
-  // This is only a hint for the UI: the server decides what is really allowed.
-  const describeSession = (session, record) => {
-    const { start, end } = sessionWindow(session);
-    const now = new Date();
-
-    if (!record) {
-      if (now < start) {
-        return {
-          label: "Not started",
-          tone: "muted",
-          note: `Check-in opens at ${session.startTime}.`,
-        };
-      }
-
-      if (now > end) {
-        return {
-          label: "Ended",
-          tone: "danger",
-          note: "This session has ended.",
-        };
-      }
-
-      return {
-        label: "Not checked in",
-        tone: "warn",
-        note: "Check in now to be marked present.",
-        canCheckIn: true,
-      };
-    }
-
-    if (!record.isValid) {
-      return {
-        label: "Invalidated",
-        tone: "danger",
-        note:
-          record.invalidationReason ||
-          "Your attendance for this session was invalidated.",
-      };
-    }
-
-    if (record.signOut) {
-      const outcome =
-        record.classAttended === true
-          ? "Counted as attended."
-          : "Not enough time in class to count as attended.";
-
-      return {
-        label: "Checked out",
-        tone: "success",
-        note: `Signed out at ${formatClock(record.signOut)}. ${outcome}`,
-      };
-    }
-
-    return {
-      label: "Checked in",
-      tone: "success",
-      note:
-        `Signed in at ${formatClock(record.signIn)}` +
-        `${record.status === "late" ? " (late)" : ""}. ` +
-        "Remember to check out before you leave.",
-      canCheckOut: true,
-    };
-  };
-
-  const act = async (action, sessionId) => {
-    const res = await api(`/attendance/${action}`, {
-      method: "POST",
-      body: { sessionId },
-    });
-
-    showToast(
-      res.data.message || (res.ok ? "Done" : "Request failed"),
-      res.ok ? "success" : "error",
-    );
-
-    if (res.ok) {
-      await refresh({ table: true });
-    }
-  };
-
-  const renderSession = () => {
-    sessionBox.replaceChildren();
-
-    if (state.sessionError) {
-      sessionBox.append(
-        el("p", { className: "session-empty", text: state.sessionError }),
-        ...(state.sessionRetry
-          ? [
-              el("button", {
-                type: "button",
-                className: "btn-outline",
-                text: "Try again",
-                onClick: () => refresh(),
-              }),
-            ]
-          : []),
-      );
-      return;
-    }
-
-    const session = state.session;
-
-    if (!session) {
-      sessionBox.append(
-        el("p", {
-          className: "session-empty",
-          text: "No class is in session right now.",
-        }),
-      );
-      return;
-    }
-
-    const record = state.records.find(
-      (item) => item.session && item.session._id === session._id,
-    );
-    const info = describeSession(session, record);
-
-    const checkInButton = el("button", {
-      type: "button",
-      text: "Check in",
-      disabled: !info.canCheckIn,
-    });
-
-    const checkOutButton = el("button", {
-      type: "button",
-      className: "btn-outline",
-      text: "Check out",
-      disabled: !info.canCheckOut,
-    });
-
-    checkInButton.addEventListener("click", () =>
-      withBusy(checkInButton, () => act("check-in", session._id)),
-    );
-
-    checkOutButton.addEventListener("click", () =>
-      withBusy(checkOutButton, async () => {
-        const sure = window.confirm(
-          "Check out now? You won't be able to check in again for this session.",
-        );
-
-        if (sure) {
-          await act("check-out", session._id);
-        }
-      }),
-    );
-
-    sessionBox.append(
-      el(
-        "div",
-        { className: "session-card" },
-        el(
-          "div",
-          { className: "session-main" },
-          el("div", { className: "session-title", text: session.course }),
-          el("div", {
-            className: "session-meta",
-            text: `${session.startTime} \u2013 ${session.endTime}`,
-          }),
-          el("div", { className: "session-note", text: info.note }),
-        ),
-        el(
-          "div",
-          { className: "session-state" },
-          el("span", {
-            className: `badge badge-${info.tone}`,
-            text: info.label,
-          }),
-          record && record.isValid && record.status === "late"
-            ? el("span", { className: "badge badge-warn", text: "Late" })
-            : null,
-        ),
-        el(
-          "div",
-          { className: "session-actions" },
-          checkInButton,
-          checkOutButton,
-        ),
-      ),
-    );
-  };
-
-  // ---------- History table ----------
-  const renderAttendance = (records = []) => {
-    tableBody.replaceChildren();
-
-    if (!records.length) {
-      tableBody.appendChild(emptyRow(9, "No attendance records found."));
-      return;
-    }
-
-    records.forEach((record) =>
-      tableBody.appendChild(buildAttendanceRow(record)),
-    );
-  };
-
-  const clearFilters = () => {
-    courseInput.value = "";
-    dateInput.value = "";
-    courseList.innerHTML = "";
-  };
-
-  // ---------- Data ----------
-  // Loads the session and the records together. Pass { table: true } to also
-  // reset the filters and redraw the history table.
-  const refresh = async ({ table = false } = {}) => {
-    const [sessionRes, recordsRes, summaryRes] = await Promise.all([
-      api("/sessions/current"),
-      api(REPORT_PATH),
-      table ? api(SUMMARY_PATH) : null,
-    ]);
-
-    if (recordsRes.ok) {
-      state.records = recordsRes.data.attendance || [];
-      state.courses = [
-        ...new Set(
-          state.records
-            .map((record) => record.session && record.session.course)
-            .filter(Boolean),
-        ),
-      ];
-
-      if (table) {
-        clearFilters();
-        renderAttendance(state.records);
-      }
-    } else if (table) {
-      const message =
-        recordsRes.data.message || "Could not load your attendance";
-
-      showToast(message, "error");
-      tableBody.replaceChildren(errorRow(9, message));
-    }
-
-    // The totals only change after a check-in / check-out, so they are fetched
-    // with the table and not on every 30-second poll
-    if (summaryRes && summaryRes.ok) {
-      state.summary = summaryRes.data.summary;
-      renderSummary();
-    }
-
-    if (sessionRes.ok) {
-      state.session = sessionRes.data.session || null;
-      state.sessionError = "";
-    } else if (sessionRes.status === 404) {
-      // The API answers 404 when nothing is running: not an error
-      state.session = null;
-      state.sessionError = "";
-    } else {
-      state.session = null;
-      state.sessionError =
-        sessionRes.data.message || "Could not load the current session.";
-      // 403 = no class assigned: waiting or retrying won't change that
-      state.sessionRetry = sessionRes.status !== 403;
-    }
-
-    renderSession();
-  };
-
-  // ---------- Filters ----------
-  // The API filters by course OR date, so using one clears the other.
-  createAutocomplete({
-    input: courseInput,
-    list: courseList,
-    getItems: () => state.courses,
-    onType: () => {
-      dateInput.value = "";
-    },
-  });
-
-  dateInput.addEventListener("change", () => {
-    courseInput.value = "";
-    courseList.innerHTML = "";
-  });
-
-  const applyFilter = async () => {
-    const course = courseInput.value.trim();
-    const date = dateInput.value;
-
-    if (!course && !date) {
-      showToast("Pick a course or a date to filter by", "error");
-      return;
-    }
-
-    if (course && date) {
-      showToast("Please use only one filter at a time", "error");
-      return;
-    }
-
-    const path = course
-      ? `${REPORT_PATH}/course/${encodeURIComponent(course)}`
-      : `${REPORT_PATH}/date/${encodeURIComponent(date)}`;
-
-    const res = await api(path);
-
-    if (!res.ok) {
-      showToast(res.data.message || "Could not load attendance", "error");
-      return;
-    }
-
-    renderAttendance(res.data.attendance);
-  };
-
-  // ---------- Wire up ----------
-  filterButton.addEventListener("click", () =>
-    withBusy(filterButton, applyFilter),
-  );
-
-  clearButton.addEventListener("click", () =>
-    withBusy(clearButton, async () => {
-      clearFilters();
-      renderAttendance(state.records);
-    }),
-  );
-
-  tableBody.replaceChildren(loadingRow(9));
-  refresh({ table: true });
-
-  // Keep the card honest while the page stays open (class starts, auto sign-out...)
-  setInterval(() => {
-    if (!document.hidden) {
-      refresh();
-    }
-  }, POLL_MS);
 });
 </file>
 
@@ -7862,6 +5320,170 @@ document.addEventListener("DOMContentLoaded", () => {
 <file path=".gitignore">
 node_modules/
 .env
+</file>
+
+<file path="package.json">
+{
+  "dependencies": {
+    "express-rate-limit": "^8.7.5"
+  }
+}
+</file>
+
+<file path="backend/controllers/attendanceController.js">
+import Attendance from "../models/Attendance.js";
+import Session from "../models/Session.js";
+import Timetable from "../models/Timetable.js";
+import User from "../models/User.js";
+import { checkInStudent } from "../services/attendanceService.js";
+import { checkOutStudent } from "../services/attendanceService.js";
+import { getCurrentCode } from "../utils/attendanceCode.js";
+import { isCodeValid } from "../utils/attendanceCode.js";
+import { checkLocation } from "../utils/location.js";
+
+// A student may only attend sessions that belong to their own class.
+// Returns an error message, or null when it is fine.
+const classMismatch = async (studentId, session) => {
+  const [student, timetable] = await Promise.all([
+    User.findById(studentId).select("class"),
+    Timetable.findById(session.timetable).select("class"),
+  ]);
+
+  if (!student || !student.class) {
+    return "You have not been assigned to a class yet";
+  }
+
+  if (
+    !timetable ||
+    !timetable.class ||
+    timetable.class.toString() !== student.class.toString()
+  ) {
+    return "This session is not for your class";
+  }
+
+  return null;
+};
+
+export const checkIn = async (req, res) => {
+  try {
+    const { sessionId, code, latitude, longitude, accuracy } = req.body;
+
+    if (!sessionId) {
+      return res.status(400).json({ message: "SessionId is required" });
+    }
+
+    if (!code) {
+      return res.status(400).json({ message: "Attendance code is required" });
+    }
+
+    const session = await Session.findById(sessionId).select("+codeSecret");
+
+    if (!session) {
+      return res.status(404).json({ message: "Session not found" });
+    }
+
+    const mismatch = await classMismatch(req.user.userId, session);
+
+    if (mismatch) {
+      return res.status(403).json({ message: mismatch });
+    }
+
+    if (!session.codeSecret) {
+      return res.status(400).json({
+        message: "The attendance code has not been opened for this session yet",
+      });
+    }
+
+    if (!isCodeValid(session.codeSecret, code)) {
+      return res.status(400).json({ message: "Invalid or expired code" });
+    }
+
+    const location = checkLocation({ latitude, longitude, accuracy });
+
+    if (!location.ok) {
+      return res.status(400).json({ message: location.message });
+    }
+
+    const attendance = await checkInStudent(
+      req.user.userId,
+      session,
+      new Date(),
+      { location: location.details, verifiedBy: "code+gps" },
+    );
+
+    return res.status(201).json({
+      message: "Attendance checked in successfully",
+      attendance,
+    });
+  } catch (error) {
+    return res.status(400).json({ message: error.message });
+  }
+};
+
+export const checkOut = async (req, res) => {
+  try {
+    const { sessionId } = req.body;
+
+    if (!sessionId) {
+      return res.status(400).json({
+        message: "sessionId is required",
+      });
+    }
+
+    const session = await Session.findById(sessionId);
+
+    if (!session) {
+      return res.status(404).json({
+        message: "Session not found",
+      });
+    }
+
+    const attendance = await checkOutStudent(req.user.userId, session);
+
+    return res.status(200).json({
+      message: "Attendance checked out successfully",
+      attendance,
+    });
+  } catch (error) {
+    return res.status(400).json({
+      message: error.message,
+    });
+  }
+};
+
+export const getSessionCode = async (req, res) => {
+  try {
+    const { sessionId } = req.params;
+
+    // Sessions created before this feature have no secret yet; add one safely
+    await Session.updateOne(
+      { _id: sessionId, codeSecret: { $exists: false } },
+      { $set: { codeSecret: crypto.randomBytes(20).toString("hex") } },
+    );
+
+    const session = await Session.findById(sessionId).select("+codeSecret");
+
+    if (!session) {
+      return res.status(404).json({ message: "Session not found" });
+    }
+
+    if (
+      req.user.role === "instructor" &&
+      session.instructor.toString() !== req.user.userId.toString()
+    ) {
+      return res.status(403).json({ message: "This is not your session" });
+    }
+
+    if (session.status !== "active") {
+      return res.status(400).json({ message: "Session is not active" });
+    }
+
+    res.set("Cache-Control", "no-store");
+    return res.json(getCurrentCode(session.codeSecret));
+  } catch (error) {
+    return res.status(400).json({ message: error.message });
+  }
+};
 </file>
 
 <file path="backend/controllers/authController.js">
@@ -10223,121 +7845,92 @@ export const authenticateUser = async (req, res, next) => {
 };
 </file>
 
-<file path="backend/models/Session.js">
+<file path="backend/models/Attendance.js">
 import mongoose from "mongoose";
 
-const sessionSchema = new mongoose.Schema({
-    instructor: {
-        type: mongoose.Schema.Types.ObjectId,
-        ref: "User",
-        required: true
+const attendanceSchema = new mongoose.Schema(
+  {
+    student: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      required: true,
     },
 
-    course: {
-        type: String,
-        required: true,
-        trim: true
-    },
-    
-    date: {
-        type: Date,
-        required: true
+    session: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Session",
+      required: true,
     },
 
-    startTime: {
-        type: String,
-        required: true,  
-        match: /^([01]\d|2[0-3]):[0-5]\d$/
+    signIn: {
+      type: Date,
+      required: true,
     },
 
-    endTime: {
-        type: String,
-        required: true,
-        match: /^([01]\d|2[0-3]):[0-5]\d$/
-    },  
+    signOut: {
+      type: Date,
+      default: null,
+    },
+
+    signOutMethod: {
+      type: String,
+      enum: ["manual", "automatic"],
+      default: null,
+    },
 
     status: {
-        type: String,
-        enum: ["scheduled", "active", "postponed", "cancelled", "completed"],
-        default: "scheduled"
+      type: String,
+      enum: ["present", "late"],
+      required: true,
     },
 
-    timetable: {
-        type: mongoose.Schema.Types.ObjectId,
-        ref: "Timetable",
-        required: true
+    classAttended: {
+      type: Boolean,
+      default: null,
     },
 
-    isReplacement: {
-        type: Boolean,
-        default: false
+    isValid: {
+      type: Boolean,
+      default: true,
     },
 
-    rescheduledFrom: {
-        type: mongoose.Schema.Types.ObjectId,
-        ref: "Session",
-        default: null
+    invalidatedAt: {
+      type: Date,
+      default: null,
     },
 
-    rescheduledTo: {
-        type: mongoose.Schema.Types.ObjectId,
-        ref: "Session",
-        default: null
+    invalidationReason: {
+      type: String,
+      default: null,
     },
 
-    cancelledBy: {
-        type: mongoose.Schema.Types.ObjectId,
-        ref: "User",
-        default: null
+    location: {
+      latitude: { type: Number, default: null },
+      longitude: { type: Number, default: null },
+      accuracy: { type: Number, default: null },
+      distanceMeters: { type: Number, default: null },
     },
 
-    cancelledAt: {
-        type: Date,
-        default: null
+    verifiedBy: {
+      type: String,
+      enum: ["code+gps"],
+      default: null,
     },
-
-    cancellationReason: {
-        type: String,
-        trim: true,
-        default: null
-    },
-
-    postponedBy: {
-        type: mongoose.Schema.Types.ObjectId,
-        ref: "User",
-        default: null
-    },
-
-    postponedAt: {
-        type: Date,
-        default: null
-    },
-
-    postponementReason: {
-        type: String,
-        trim: true,
-        default: null
-    }
-}, {
-    timestamps: true
-});
-
-// A timetable can have only ONE regular session on a given day. Without this,
-// two things creating "today's session" at the same moment (the daily job
-// running twice, two servers, or an admin postponing a day just as the job
-// creates it) could leave two copies, and students could check in to either.
-// Replacement sessions are exempt: several can legitimately share a day.
-sessionSchema.index(
-    { timetable: 1, date: 1 },
-    {
-        unique: true,
-        partialFilterExpression: { isReplacement: false },
-        name: "one_regular_session_per_timetable_day"
-    }
+  },
+  {
+    timestamps: true,
+  },
 );
 
-const Session = mongoose.model("Session", sessionSchema);
-export default Session;
+attendanceSchema.index({ student: 1, session: 1 }, { unique: true });
+
+// Admin report: filter by session(s), newest first, paged
+attendanceSchema.index({ session: 1, createdAt: -1 });
+attendanceSchema.index({ createdAt: -1, _id: -1 });
+
+const Attendance = mongoose.model("Attendance", attendanceSchema);
+
+export default Attendance;
 </file>
 
 <file path="backend/models/User.js">
@@ -10406,6 +7999,59 @@ const User = mongoose.model("User", userSchema);
 export default User;
 </file>
 
+<file path="backend/routes/attendanceRoutes.js">
+import express from "express";
+
+import {
+    checkIn,
+    checkOut
+} from "../controllers/attendanceController.js"
+
+import { authenticateUser } from "../middleware/authMiddleware.js";
+import { authorizeRoles } from "../middleware/roleMiddleware.js"
+import { getSessionCode } from "../controllers/attendanceController.js";
+
+import rateLimit from "express-rate-limit";
+
+// Counts only failed check-in attempts, per signed-in student
+const checkInLimiter = rateLimit({
+    windowMs: 10 * 60 * 1000,        // 10 minutes
+    limit: 8,                         // failed attempts allowed in that time
+    skipSuccessfulRequests: true,     // successful check-ins don't count
+    keyGenerator: (req) => req.user.userId,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: {
+        message: "Too many failed attempts. Please wait a few minutes and try again.",
+    },
+});
+
+const router = express.Router();
+
+router.get(
+    "/session/:sessionId/code",
+    authenticateUser,
+    getSessionCode
+);
+
+router.post(
+    "/check-in",
+    authenticateUser,
+    authorizeRoles("student"),
+    checkInLimiter,
+    checkIn
+);
+
+router.post(
+    "/check-out",
+    authenticateUser,
+    authorizeRoles("student"),
+    checkOut
+);
+
+export default router;
+</file>
+
 <file path="backend/routes/classRoutes.js">
 import express from "express";
 
@@ -10467,6 +8113,423 @@ router.patch(
 export default router;
 </file>
 
+<file path="backend/services/attendanceService.js">
+import Attendance from "../models/Attendance.js";
+import { createSessionDateTime } from "../utils/timeUtils.js";
+
+import {
+  calculateClassMinutes,
+  hasMetAttendanceRequirement,
+  getSchoolEndDateTime,
+} from "../utils/attendanceUtils.js";
+
+import { LATE_THRESHOLD_MINUTES } from "../config/attendanceConfig.js";
+
+export const getOpenAttendances = async () => {
+  return await Attendance.find({
+    signOut: null,
+    isValid: true,
+  }).populate("session");
+};
+
+export const getAttendanceCheckoutTime = (attendance) => {
+  if (!attendance.session) {
+    return null;
+  }
+
+  return getSchoolEndDateTime(attendance.session.date);
+};
+
+export const shouldCheckoutAttendance = (
+  attendance,
+  currentTime = new Date(),
+) => {
+  if (
+    !attendance.session ||
+    attendance.signOut !== null ||
+    !attendance.isValid
+  ) {
+    return false;
+  }
+
+  const checkoutTime = getAttendanceCheckoutTime(attendance);
+
+  return currentTime >= checkoutTime;
+};
+
+export const getSessionStartDateTime = (session) => {
+  return createSessionDateTime(session.date, session.startTime);
+};
+
+export const getSessionEndDateTime = (session) => {
+  return createSessionDateTime(session.date, session.endTime);
+};
+
+export const automaticallyCheckoutAttendances = async (
+  currentTime = new Date(),
+) => {
+  const attendances = await getOpenAttendances();
+
+  const checkedOut = [];
+
+  for (const attendance of attendances) {
+    if (!shouldCheckoutAttendance(attendance, currentTime)) {
+      continue;
+    }
+
+    const checkoutTime = getAttendanceCheckoutTime(attendance);
+
+    const sessionStart = getSessionStartDateTime(attendance.session);
+    const sessionEnd = getSessionEndDateTime(attendance.session);
+
+    const classMinutes = calculateClassMinutes(
+      attendance.signIn,
+      checkoutTime,
+      sessionStart,
+      sessionEnd,
+    );
+
+    attendance.signOut = checkoutTime;
+    attendance.signOutMethod = "automatic";
+
+    attendance.classAttended = hasMetAttendanceRequirement(
+      classMinutes,
+      sessionStart,
+      sessionEnd,
+    );
+
+    await attendance.save();
+
+    checkedOut.push(attendance);
+  }
+
+  return checkedOut;
+};
+
+export const validateSessionForCheckIn = (session) => {
+  if (!session) {
+    return {
+      valid: false,
+      message: "Session not found",
+    };
+  }
+
+  if (session.status !== "active") {
+    return {
+      valid: false,
+      message: "Session is not active",
+    };
+  }
+
+  return {
+    valid: true,
+    message: null,
+  };
+};
+
+export const isSessionWithinCheckInTime = (
+  session,
+  currentTime = new Date(),
+) => {
+  if (!session) {
+    return false;
+  }
+
+  const sessionStart = getSessionStartDateTime(session);
+  const sessionEnd = getSessionEndDateTime(session);
+
+  return currentTime >= sessionStart && currentTime <= sessionEnd;
+};
+
+export const getAttendanceStatus = (session, signInTime) => {
+  const sessionStart = getSessionStartDateTime(session);
+
+  const lateThreshold = new Date(
+    sessionStart.getTime() + LATE_THRESHOLD_MINUTES * 60 * 1000,
+  );
+
+  return signInTime > lateThreshold ? "late" : "present";
+};
+
+export const validateCheckInTime = (session, currentTime = new Date()) => {
+  if (!session) {
+    return {
+      valid: false,
+      message: "Session not found",
+    };
+  }
+
+  const sessionStart = getSessionStartDateTime(session);
+  const sessionEnd = getSessionEndDateTime(session);
+
+  if (currentTime < sessionStart) {
+    return {
+      valid: false,
+      message: "Session has not started",
+    };
+  }
+
+  if (currentTime > sessionEnd) {
+    return {
+      valid: false,
+      message: "Session has ended",
+    };
+  }
+
+  return {
+    valid: true,
+    message: null,
+  };
+};
+
+export const findExistingAttendance = async (studentId, sessionId) => {
+  return await Attendance.findOne({
+    student: studentId,
+    session: sessionId,
+  });
+};
+
+export const findOverlappingAttendance = async (studentId, session) => {
+    const attendances = await Attendance.find({
+        student: studentId,
+        isValid: true,
+    }).populate("session");
+
+    const newSessionStart = getSessionStartDateTime(session);
+    const newSessionEnd = getSessionEndDateTime(session);
+
+    return attendances.find((attendance) => {
+        if (!attendance.session) {
+            return false;
+        }
+
+        const existingSessionStart = getSessionStartDateTime(attendance.session);
+
+        const existingSessionEnd = getSessionEndDateTime(attendance.session);
+
+        return (
+            existingSessionStart < newSessionEnd &&
+            existingSessionEnd > newSessionStart
+        );
+    }) || null;
+};
+
+export const validateStudentCheckIn = async (
+    studentId,
+    session,
+    currentTime = new Date()
+) => {
+    const sessionValidation = validateSessionForCheckIn(session);
+
+    if (!sessionValidation.valid) {
+        return sessionValidation;
+    }
+
+    const timeValidation = validateCheckInTime(session, currentTime);
+
+    if (!timeValidation.valid) {
+        return timeValidation
+    }
+
+    const existingAttendance = await findExistingAttendance(
+        studentId,
+        session._id
+    );
+
+    if (existingAttendance) {
+        return {
+            valid: false,
+            message: "Attendance already exists for this session"
+        };
+    }
+
+    const overlappingAttendance = await findOverlappingAttendance(
+        studentId,
+        session
+    );
+
+    if (overlappingAttendance) {
+        return {
+            valid: false,
+            message: "Student has an attendance conflict with another session"
+        };
+    }
+
+    return {
+        valid: true,
+        message: null
+    };
+};
+
+
+export const checkInStudent = async (
+  studentId,
+  session,
+  currentTime = new Date(),
+  extra = {}
+) => {
+  const validation = await validateStudentCheckIn(
+    studentId,
+    session,
+    currentTime,
+  );
+
+  if (!validation.valid) {
+    throw new Error(validation.message);
+  }
+
+  const attendance = await Attendance.create({
+    student: studentId,
+    session: session._id,
+    signIn: currentTime,
+    status: getAttendanceStatus(session, currentTime),
+    ...extra,
+  });
+
+  return attendance;
+};
+
+export const validateCheckoutTime = (
+  session,
+  currentTime = new Date()
+) => {
+  if (!session) {
+    return {
+      valid: false,
+      message: "Session not found"
+    };
+  }
+
+  const sessionStart = getSessionStartDateTime(session);
+
+  if (currentTime < sessionStart) {
+    return {
+      valid: false,
+      message: "Session has not started"
+    };
+  }
+
+  return {
+    valid: true,
+    message: null
+  };
+};
+
+export const checkOutStudent = async (
+  studentId,
+  session,
+  currentTime = new Date()
+) => {
+  const sessionValidation = validateSessionForCheckOut(session);
+
+  if (!sessionValidation.valid) {
+    throw new Error(sessionValidation.message);
+  }
+
+  const timeValidation = validateCheckoutTime(
+    session,
+    currentTime
+  );
+
+  if (!timeValidation.valid) {
+    throw new Error(timeValidation.message);
+  }
+
+  const attendance = await Attendance.findOne({
+    student: studentId,
+    session: session._id,
+    isValid: true
+  });
+
+  if (!attendance) {
+    throw new Error("Attendance not found");
+  }
+
+  if (attendance.signOut !== null) {
+    throw new Error("Attendance has already been checked out")
+  }
+
+  const sessionStart = getSessionStartDateTime(session);
+  const sessionEnd = getSessionEndDateTime(session);
+
+  const classMinutes = calculateClassMinutes(
+    attendance.signIn,
+    currentTime,
+    sessionStart,
+    sessionEnd
+  );
+
+  attendance.signOut = currentTime;
+  attendance.signOutMethod = "manual";
+
+  attendance.classAttended = hasMetAttendanceRequirement(
+    classMinutes,
+    sessionStart,
+    sessionEnd
+  );
+
+  await attendance.save();
+
+  return attendance;
+};
+
+export const invalidateSessionAttendances = async (
+  sessionId,
+  reason
+) => {
+  return await Attendance.updateMany(
+    {
+      session: sessionId,
+      isValid: true
+    },
+    {
+      $set: {
+        isValid: false,
+        invalidatedAt: new Date(),
+        invalidationReason: reason
+      }
+    }
+  );
+};
+
+export const restoreSessionAttendances = async (sessionId) => {
+  return await Attendance.updateMany(
+    {
+      session: sessionId,
+      isValid: false
+    },
+    {
+      $set: {
+        isValid: true,
+        invalidatedAt: null,
+        invalidationReason: null
+      }
+    }
+  );
+};
+
+export const validateSessionForCheckOut = (session) => {
+  if (!session) {
+    return {
+      valid: false,
+      message: "Session not found"
+    };
+  }
+
+  if (!["active", "completed"].includes(session.status)) {
+    return {
+      valid: false,
+      message: "Session is not available for checkout"
+    };
+  }
+
+  return {
+    valid: true,
+    message: null
+  };
+};
+</file>
+
 <file path="backend/utils/search.js">
 // Helpers for matching text typed into search boxes and filters.
 
@@ -10487,43 +8550,6 @@ export const containsIgnoringCase = (text) => ({
   $regex: escapeRegex(String(text).trim()),
   $options: "i",
 });
-</file>
-
-<file path="backend/package.json">
-{
-  "$schema": "https://json.schemastore.org/package.json",
-  "name": "niit-attendance-system",
-  "version": "1.0.0",
-  "description": "",
-  "main": "server.js",
-  "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
-    "start": "node server.js",
-    "dev": "nodemon server.js"
-  },
-  "keywords": [],
-  "author": "Joseph",
-  "license": "ISC",
-  "type": "module",
-  "dependencies": {
-    "bcrypt": "^6.0.0",
-    "cookie-parser": "^1.4.7",
-    "cors": "^2.8.6",
-    "dotenv": "^17.4.2",
-    "express": "^5.2.1",
-    "jsonwebtoken": "^9.0.3",
-    "mongodb": "^7.5.0",
-    "mongoose": "^9.9.2",
-    "node-cron": "^4.6.0",
-    "resend": "^6.25.0"
-  },
-  "devDependencies": {
-    "nodemon": "^3.1.14"
-  },
-  "allowScripts": {
-    "bcrypt@6.0.0": true
-  }
-}
 </file>
 
 <file path="frontend/html/index.html">
@@ -11427,6 +9453,463 @@ document.addEventListener("DOMContentLoaded", () => {
 })();
 </file>
 
+<file path="frontend/js/report.js">
+// Shared attendance report: combinable filters, paging and CSV export.
+// Used by the admin and instructor dashboards; each passes its own endpoint,
+// element ids and a function that loads the filter options.
+// Needs: common.js (NIIT helpers) loaded first.
+(() => {
+  const {
+    api,
+    showToast,
+    withBusy,
+    el,
+    createAutocomplete,
+    buildAttendanceRow,
+    emptyRow,
+    loadingRow,
+    errorRow,
+    formatDateTime,
+    fillSelect,
+  } = NIIT;
+
+  const PAGE_SIZE = 50; // rows per page on screen
+  const EXPORT_PAGE_SIZE = 200; // the server's maximum, used to export fast
+  const EXPORT_MAX = 20000; // beyond this, ask to narrow the filters
+
+  // ---------- CSV ----------
+  // Spreadsheet apps run text that starts with = + - @ as a formula, so such
+  // values (a student could have typed any name) are prefixed with a quote.
+  const csvCell = (value) => {
+    let text = value === null || value === undefined ? "" : String(value);
+
+    if (/^[=+\-@\t\r]/.test(text)) {
+      text = `'${text}`;
+    }
+
+    return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  };
+
+  const CSV_HEADERS = [
+    "Student",
+    "Email",
+    "Course",
+    "Class",
+    "Date",
+    "Session start",
+    "Session end",
+    "Sign in",
+    "Sign out",
+    "Sign out method",
+    "Status",
+    "Class attended",
+    "Valid",
+    "Invalid reason",
+    "Verified by",
+    "Distance from campus (m)",
+    "GPS accuracy (m)",
+  ];
+
+  const classNameOf = (record) =>
+    (record.session &&
+      record.session.timetable &&
+      record.session.timetable.class &&
+      record.session.timetable.class.name) ||
+    "";
+
+  const csvRow = (record) => {
+    const session = record.session || {};
+    const student = record.student || {};
+
+    let attended = "Pending";
+
+    if (record.classAttended === true) {
+      attended = "Yes";
+    } else if (record.classAttended === false) {
+      attended = "No";
+    }
+
+    return [
+      student.name || "",
+      student.email || "",
+      session.course || "",
+      classNameOf(record),
+      session.date ? new Date(session.date).toISOString().slice(0, 10) : "",
+      session.startTime || "",
+      session.endTime || "",
+      record.signIn ? formatDateTime(record.signIn) : "",
+      record.signOut ? formatDateTime(record.signOut) : "",
+      record.signOutMethod || "",
+      record.status || "",
+      attended,
+      record.isValid ? "Valid" : "Invalid",
+      record.invalidationReason || "",
+      record.verifiedBy || "",
+      record.location && record.location.distanceMeters != null
+        ? record.location.distanceMeters
+        : "",
+      record.location && record.location.accuracy != null
+        ? Math.round(record.location.accuracy)
+        : "",
+    ]
+      .map(csvCell)
+      .join(",");
+  };
+
+  // Downloads lines of CSV text as a file
+  const downloadLines = (filename, lines) => {
+    // The BOM makes Excel read the file as UTF-8 (names with accents)
+    const blob = new Blob([`\uFEFF${lines.join("\r\n")}`], {
+      type: "text/csv;charset=utf-8",
+    });
+    const url = URL.createObjectURL(blob);
+    const link = el("a", { href: url, download: filename });
+
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  const todayLagos = () =>
+    new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(
+      new Date(),
+    );
+
+  const downloadCsv = (records) =>
+    downloadLines(`attendance-${todayLagos()}.csv`, [
+      CSV_HEADERS.map(csvCell).join(","),
+      ...records.map(csvRow),
+    ]);
+
+  NIIT.csvCell = csvCell;
+  NIIT.downloadCsvLines = downloadLines;
+
+  // ---------- The report ----------
+  // ids: { course, class, student, instructor?, date, courseList, studentList,
+  //        instructorList?, apply, clear, export, tableBody, count, pager,
+  //        prev, next, pageInfo }  (element ids; instructor ones are optional)
+  // loadOptions: async () => ({ students, instructors, courses, classes, failed })
+  NIIT.createReport = ({
+    path,
+    ids,
+    columns = 11,
+    classPlaceholder = "All classes",
+    loadOptions,
+  }) => {
+    const $ = (key) => (ids[key] ? document.getElementById(ids[key]) : null);
+
+    const courseInput = $("course");
+    const classSelect = $("class");
+    const studentInput = $("student");
+    const instructorInput = $("instructor"); // admin only
+    const dateInput = $("date");
+    const tableBody = $("tableBody");
+    const countLine = $("count");
+    const pager = $("pager");
+    const prevButton = $("prev");
+    const nextButton = $("next");
+    const pageInfo = $("pageInfo");
+    const lists = ["courseList", "studentList", "instructorList"]
+      .map($)
+      .filter(Boolean);
+
+    // query = the filters last applied with "Filter" (page changes and export
+    // use these, not whatever is half-typed in the boxes)
+    const state = {
+      students: [],
+      instructors: [],
+      courses: [],
+      query: "",
+      pagination: { page: 1, limit: PAGE_SIZE, total: 0, totalPages: 1 },
+    };
+
+    // ---------- Filters ----------
+    createAutocomplete({
+      input: courseInput,
+      list: $("courseList"),
+      getItems: () => state.courses,
+    });
+
+    // A student / instructor must be picked from the list so we have their id;
+    // typing again invalidates the earlier pick
+    createAutocomplete({
+      input: studentInput,
+      list: $("studentList"),
+      getItems: () => state.students,
+      getLabel: (student) => student.name,
+      onType: () => {
+        studentInput.dataset.studentId = "";
+      },
+      onSelect: (student) => {
+        studentInput.dataset.studentId = student._id;
+      },
+    });
+
+    if (instructorInput) {
+      createAutocomplete({
+        input: instructorInput,
+        list: $("instructorList"),
+        getItems: () => state.instructors,
+        getLabel: (instructor) => instructor.name,
+        onType: () => {
+          instructorInput.dataset.instructorId = "";
+        },
+        onSelect: (instructor) => {
+          instructorInput.dataset.instructorId = instructor._id;
+        },
+      });
+    }
+
+    const clearFilters = () => {
+      courseInput.value = "";
+      classSelect.value = "";
+      studentInput.value = "";
+      studentInput.dataset.studentId = "";
+      dateInput.value = "";
+
+      if (instructorInput) {
+        instructorInput.value = "";
+        instructorInput.dataset.instructorId = "";
+      }
+
+      lists.forEach((list) => (list.innerHTML = ""));
+    };
+
+    // Returns { query } (possibly empty = everything) or { error }
+    const buildQuery = () => {
+      if (studentInput.value.trim() && !studentInput.dataset.studentId) {
+        return { error: "Please choose a student from the suggestions" };
+      }
+
+      if (
+        instructorInput &&
+        instructorInput.value.trim() &&
+        !instructorInput.dataset.instructorId
+      ) {
+        return { error: "Please choose an instructor from the suggestions" };
+      }
+
+      const params = new URLSearchParams();
+      const add = (name, value) => value && params.set(name, value);
+
+      add("course", courseInput.value.trim());
+      add("class", classSelect.value);
+      add("student", studentInput.dataset.studentId);
+      add("date", dateInput.value);
+
+      if (instructorInput) {
+        add("instructor", instructorInput.dataset.instructorId);
+      }
+
+      return { query: params.toString() };
+    };
+
+    const showLoading = () => tableBody.replaceChildren(loadingRow(columns));
+
+    // ---------- Data ----------
+    const applyOptions = (options) => {
+      state.students = options.students || [];
+      state.instructors = options.instructors || [];
+      state.courses = options.courses || [];
+
+      fillSelect(classSelect, options.classes || [], {
+        placeholder: classPlaceholder,
+        selected: classSelect.value,
+      });
+
+      if (options.failed) {
+        showToast("Some filter options could not be loaded", "error");
+      }
+    };
+
+    const fetchReport = (query = "", page = 1, limit = PAGE_SIZE) => {
+      const params = new URLSearchParams(query);
+
+      params.set("page", String(page));
+      params.set("limit", String(limit));
+
+      return api(`${path}?${params}`);
+    };
+
+    // ---------- Render ----------
+    const renderRows = (records = []) => {
+      const studentNames = new Map(state.students.map((s) => [s._id, s.name]));
+
+      tableBody.replaceChildren();
+
+      if (!records.length) {
+        tableBody.appendChild(
+          emptyRow(columns, "No attendance records found."),
+        );
+        return;
+      }
+
+      records.forEach((record) => {
+        const studentId =
+          (record.student && record.student._id) || record.student;
+        const studentName =
+          (record.student && record.student.name) ||
+          studentNames.get(studentId) ||
+          studentId;
+
+        tableBody.appendChild(
+          buildAttendanceRow(record, {
+            studentName,
+            className: classNameOf(record),
+          }),
+        );
+      });
+    };
+
+    const renderPager = () => {
+      const { page, limit, total, totalPages } = state.pagination;
+
+      countLine.textContent = total
+        ? `Showing ${(page - 1) * limit + 1}\u2013${Math.min(page * limit, total)} of ${total} ${total === 1 ? "record" : "records"}`
+        : "0 records";
+
+      pager.hidden = totalPages <= 1;
+      pageInfo.textContent = `Page ${page} of ${totalPages}`;
+      prevButton.disabled = page <= 1;
+      nextButton.disabled = page >= totalPages;
+    };
+
+    const showReport = (res) => {
+      if (!res.ok) {
+        const message = res.data.message || "Could not load attendance";
+
+        showToast(message, "error");
+        tableBody.replaceChildren(errorRow(columns, message));
+        return;
+      }
+
+      state.pagination = res.data.pagination || state.pagination;
+
+      renderRows(res.data.attendance);
+      renderPager();
+    };
+
+    // ---------- Export ----------
+    // Collects every record matching the applied filters, one server page at a
+    // time. Returns the records, or null after showing why it can't.
+    const fetchAllRecords = async () => {
+      const first = await fetchReport(state.query, 1, EXPORT_PAGE_SIZE);
+
+      if (!first.ok) {
+        showToast(first.data.message || "Could not export", "error");
+        return null;
+      }
+
+      const { total, totalPages } = first.data.pagination;
+
+      if (!total) {
+        showToast("There are no records to export", "error");
+        return null;
+      }
+
+      if (total > EXPORT_MAX) {
+        showToast(
+          `${total} records is too many to export at once. Narrow the filters (for example by class or date) and try again.`,
+          "error",
+        );
+        return null;
+      }
+
+      let records = first.data.attendance;
+
+      for (let page = 2; page <= totalPages; page++) {
+        const res = await fetchReport(state.query, page, EXPORT_PAGE_SIZE);
+
+        if (!res.ok) {
+          showToast(res.data.message || "Could not export", "error");
+          return null;
+        }
+
+        records = records.concat(res.data.attendance);
+      }
+
+      return records;
+    };
+
+    // ---------- Wire up ----------
+    $("apply").addEventListener("click", () =>
+      withBusy($("apply"), async () => {
+        const { query, error } = buildQuery();
+
+        if (error) {
+          showToast(error, "error");
+          return;
+        }
+
+        state.query = query;
+        showLoading();
+        showReport(await fetchReport(query));
+      }),
+    );
+
+    $("clear").addEventListener("click", () =>
+      withBusy($("clear"), async () => {
+        clearFilters();
+        state.query = "";
+        showLoading();
+        showReport(await fetchReport());
+      }),
+    );
+
+    $("export").addEventListener("click", () =>
+      withBusy($("export"), async () => {
+        const records = await fetchAllRecords();
+
+        if (records) {
+          downloadCsv(records);
+        }
+      }),
+    );
+
+    // Not withBusy: the pager decides which buttons are enabled for the new
+    // page (e.g. Next is disabled on the last page), and withBusy would turn
+    // the clicked button back on afterwards.
+    const goToPage = async (page) => {
+      prevButton.disabled = true;
+      nextButton.disabled = true;
+      showLoading();
+
+      const res = await fetchReport(state.query, page);
+
+      showReport(res);
+
+      if (!res.ok) {
+        renderPager(); // keep the current page's buttons as they were
+      }
+    };
+
+    prevButton.addEventListener("click", () =>
+      goToPage(state.pagination.page - 1),
+    );
+    nextButton.addEventListener("click", () =>
+      goToPage(state.pagination.page + 1),
+    );
+
+    return {
+      // Loads the filter options and the first page together, renders once
+      open: async () => {
+        showLoading();
+
+        const [options, report] = await Promise.all([
+          loadOptions(),
+          fetchReport(state.query),
+        ]);
+
+        applyOptions(options);
+        showReport(report);
+      },
+    };
+  };
+})();
+</file>
+
 <file path="frontend/js/users.js">
 // Admin: manage users (search, filter and page through them; edit a name or
 // email; set someone's password; change a student's class; activate or
@@ -11980,6 +10463,130 @@ document.addEventListener("DOMContentLoaded", () => {
 });
 </file>
 
+<file path="backend/models/Session.js">
+import mongoose from "mongoose";
+import crypto from "crypto";
+
+const sessionSchema = new mongoose.Schema({
+    instructor: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "User",
+        required: true
+    },
+
+    course: {
+        type: String,
+        required: true,
+        trim: true
+    },
+    
+    date: {
+        type: Date,
+        required: true
+    },
+
+    startTime: {
+        type: String,
+        required: true,  
+        match: /^([01]\d|2[0-3]):[0-5]\d$/
+    },
+
+    endTime: {
+        type: String,
+        required: true,
+        match: /^([01]\d|2[0-3]):[0-5]\d$/
+    },  
+
+    status: {
+        type: String,
+        enum: ["scheduled", "active", "postponed", "cancelled", "completed"],
+        default: "scheduled"
+    },
+
+    timetable: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "Timetable",
+        required: true
+    },
+
+    isReplacement: {
+        type: Boolean,
+        default: false
+    },
+
+    rescheduledFrom: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "Session",
+        default: null
+    },
+
+    rescheduledTo: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "Session",
+        default: null
+    },
+
+    cancelledBy: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "User",
+        default: null
+    },
+
+    cancelledAt: {
+        type: Date,
+        default: null
+    },
+
+    cancellationReason: {
+        type: String,
+        trim: true,
+        default: null
+    },
+
+    postponedBy: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "User",
+        default: null
+    },
+
+    postponedAt: {
+        type: Date,
+        default: null
+    },
+
+    postponementReason: {
+        type: String,
+        trim: true,
+        default: null
+    },
+
+    codeSecret: {
+        type: String,
+        default: () => crypto.randomBytes(16).toString("hex"),
+        select: false // never returned by normal queries, only used for generating QR codes
+    }
+}, {
+    timestamps: true
+});
+
+// A timetable can have only ONE regular session on a given day. Without this,
+// two things creating "today's session" at the same moment (the daily job
+// running twice, two servers, or an admin postponing a day just as the job
+// creates it) could leave two copies, and students could check in to either.
+// Replacement sessions are exempt: several can legitimately share a day.
+sessionSchema.index(
+    { timetable: 1, date: 1 },
+    {
+        unique: true,
+        partialFilterExpression: { isReplacement: false },
+        name: "one_regular_session_per_timetable_day"
+    }
+);
+
+const Session = mongoose.model("Session", sessionSchema);
+export default Session;
+</file>
+
 <file path="backend/scripts/createAdmin.js">
 // Creates the FIRST administrator. Run it once after deploying:
 //
@@ -12095,6 +10702,44 @@ export const sendEmailBatch = async (messages) => {
 
     return data;
 };
+</file>
+
+<file path="backend/package.json">
+{
+  "$schema": "https://json.schemastore.org/package.json",
+  "name": "niit-attendance-system",
+  "version": "1.0.0",
+  "description": "",
+  "main": "server.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "start": "node server.js",
+    "dev": "nodemon server.js"
+  },
+  "keywords": [],
+  "author": "Joseph",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "bcrypt": "^6.0.0",
+    "cookie-parser": "^1.4.7",
+    "cors": "^2.8.6",
+    "dotenv": "^17.4.2",
+    "express": "^5.2.1",
+    "express-rate-limit": "^8.7.5",
+    "jsonwebtoken": "^9.0.3",
+    "mongodb": "^7.5.0",
+    "mongoose": "^9.9.2",
+    "node-cron": "^4.6.0",
+    "resend": "^6.25.0"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.14"
+  },
+  "allowScripts": {
+    "bcrypt@6.0.0": true
+  }
+}
 </file>
 
 <file path="frontend/html/dashboard.html">
@@ -13234,6 +11879,1883 @@ export const sendEmailBatch = async (messages) => {
     <script src="../js/auth.js"></script>
 </body>
 </html>
+</file>
+
+<file path="frontend/js/instructor.js">
+// Instructor dashboard: own schedule (with a roster for each session), own
+// timetables, and an attendance report for their classes.
+// Needs: common.js and report.js loaded first.
+document.addEventListener("DOMContentLoaded", () => {
+  const dashboard = document.getElementById("instructorDashboard");
+  const user = NIIT.getUser();
+
+  // The instructor section is in the page for every role
+  if (!dashboard || !user || user.role !== "instructor") {
+    return;
+  }
+
+  const {
+    api,
+    showToast,
+    withBusy,
+    el,
+    showPanel,
+    makeCell,
+    emptyRow,
+    loadingRow,
+    errorRow,
+    formatDate,
+    formatClock,
+    fillSelect,
+  } = NIIT;
+  const byId = (id) => document.getElementById(id);
+
+  // ---------- DOM ----------
+  const scheduleButton = byId("instructorScheduleButton");
+  const timetablesButton = byId("instructorTimetablesButton");
+  const reportButton = byId("instructorReportButton");
+
+  const fromInput = byId("instructorFrom");
+  const toInput = byId("instructorTo");
+  const classFilter = byId("instructorClassFilter");
+  const loadButton = byId("instructorLoadSchedule");
+  const scheduleBody = byId("instructorScheduleBody");
+  const timetablesBody = byId("instructorTimetablesBody");
+
+  const rosterDialog = byId("rosterDialog");
+  const rosterTitle = byId("rosterTitle");
+  const rosterSummary = byId("rosterSummary");
+  const rosterCounts = byId("rosterCounts");
+  const rosterError = byId("rosterError");
+  const rosterBody = byId("rosterBody");
+  const rosterRefresh = byId("rosterRefresh");
+  const rosterClose = byId("rosterClose");
+
+  // ---------- State ----------
+  const state = {
+    timetables: [],
+    entries: [],
+    today: "",
+    rosterSessionId: null,
+    datesSet: false,
+  };
+
+  // ---------- Dates ----------
+  const DAY_MS = 24 * 60 * 60 * 1000;
+
+  const todayLagos = () =>
+    new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(
+      new Date(),
+    );
+
+  const addDays = (key, days) =>
+    new Date(new Date(`${key}T00:00:00.000Z`).getTime() + days * DAY_MS)
+      .toISOString()
+      .slice(0, 10);
+
+  const weekday = (key) =>
+    new Date(`${key}T00:00:00.000Z`).toLocaleDateString("en-GB", {
+      timeZone: "UTC",
+      weekday: "short",
+    });
+
+  const slot = (item) => `${item.startTime}\u00a0\u2013\u00a0${item.endTime}`;
+
+  // ---------- Timetables (also feed the class / course filters) ----------
+  const loadTimetables = async () => {
+    const res = await api("/timetable");
+
+    if (!res.ok) {
+      showToast(res.data.message || "Could not load your timetables", "error");
+      return false;
+    }
+
+    state.timetables = res.data.timetables || [];
+
+    return true;
+  };
+
+  // The classes this instructor teaches, from their timetables
+  const myClasses = () => {
+    const seen = new Map();
+
+    state.timetables.forEach((timetable) => {
+      if (timetable.class && !seen.has(timetable.class._id)) {
+        seen.set(timetable.class._id, timetable.class);
+      }
+    });
+
+    return [...seen.values()].sort((a, b) => a.name.localeCompare(b.name));
+  };
+
+  const renderTimetables = () => {
+    timetablesBody.replaceChildren();
+
+    if (!state.timetables.length) {
+      timetablesBody.appendChild(
+        emptyRow(
+          6,
+          "You have no timetables yet. An administrator sets these up.",
+        ),
+      );
+      return;
+    }
+
+    state.timetables.forEach((timetable) => {
+      const row = document.createElement("tr");
+
+      row.append(
+        makeCell(timetable.course),
+        makeCell((timetable.class && timetable.class.name) || "Unassigned"),
+        makeCell(timetable.daysOfWeek.join(", ")),
+        makeCell(timetable.startTime),
+        makeCell(timetable.endTime),
+        makeCell(timetable.isActive ? "Active" : "Inactive"),
+      );
+
+      timetablesBody.appendChild(row);
+    });
+  };
+
+    // ---------- Attendance code ----------
+  const codeDialog = document.createElement("dialog");
+  codeDialog.className = "form-dialog";
+  const codeTitle = document.createElement("h3");
+  const codeValue = document.createElement("div");
+  const codeTimer = document.createElement("p");
+  const codeError = document.createElement("p");
+  codeError.className = "error";
+  const codeClose = document.createElement("button");
+
+  codeValue.style.cssText =
+    "font-size:4rem;font-weight:700;letter-spacing:0.3em;text-align:center;margin:1rem 0;font-variant-numeric:tabular-nums";
+  codeTimer.style.textAlign = "center";
+  codeClose.type = "button";
+  codeClose.textContent = "Close";
+  codeDialog.append(codeTitle, codeValue, codeTimer, codeError, codeClose);
+  document.body.appendChild(codeDialog);
+
+  let codeSessionId = null;
+  let codeTimerId = null;
+  let codeLeft = 0;
+  let codeFetching = false;
+
+  const refreshCode = async () => {
+    if (!codeSessionId || codeFetching) {
+      return;
+    }
+
+    codeFetching = true;
+    const res = await api(`/attendance/session-code/${codeSessionId}`);
+    codeFetching = false;
+
+    if (!res.ok) {
+      codeValue.textContent = "------";
+      codeError.textContent = res.data.message || "Could not load the code";
+      return;
+    }
+
+    codeError.textContent = "";
+    codeValue.textContent = res.data.code;
+    codeLeft = res.data.expiresInSeconds;
+  };
+
+  const tickCode = () => {
+    codeLeft -= 1;
+
+    if (codeLeft <= 0) {
+      refreshCode();
+    }
+
+    codeTimer.textContent =
+      codeLeft > 0 ? `New code in ${codeLeft}s` : "Refreshing...";
+  };
+
+  const openCode = async (entry) => {
+    clearInterval(codeTimerId);
+    codeSessionId = entry.id;
+    codeTitle.textContent = `${entry.course} \u2013 attendance code`;
+    codeValue.textContent = "------";
+    codeTimer.textContent = "";
+    codeError.textContent = "";
+    codeLeft = 0;
+    codeDialog.showModal();
+    await refreshCode();
+    codeTimerId = setInterval(tickCode, 1000);
+  };
+
+  codeClose.addEventListener("click", () => codeDialog.close());
+  codeDialog.addEventListener("close", () => {
+    clearInterval(codeTimerId);
+    codeSessionId = null;
+  });
+
+  const codeButton = (entry) => {
+    const button = el("button", {
+      type: "button",
+      text: "Show code",
+      title: "Show the attendance code for students",
+    });
+
+    button.addEventListener("click", () =>
+      withBusy(button, () => openCode(entry)),
+    );
+
+    return button;
+  };
+
+  // ---------- Schedule ----------
+  const detailLines = (entry) => {
+    const lines = [];
+
+    if (entry.reason) {
+      lines.push(`Reason: ${entry.reason}`);
+    }
+
+    if (entry.replacement) {
+      lines.push(
+        `Moved to ${weekday(entry.replacement.date)} ${formatDate(entry.replacement.date)}, ${entry.replacement.startTime}\u00a0\u2013\u00a0${entry.replacement.endTime}`,
+      );
+    } else if (entry.status === "postponed") {
+      lines.push("No replacement scheduled yet");
+    }
+
+    if (entry.original) {
+      lines.push(
+        `Replaces ${weekday(entry.original.date)} ${formatDate(entry.original.date)}, ${entry.original.startTime}\u00a0\u2013\u00a0${entry.original.endTime}`,
+      );
+    }
+
+    return lines;
+  };
+
+  const rosterButton = (entry) => {
+    const button = el("button", {
+      type: "button",
+      text: "Roster",
+      title: "See who has checked in",
+    });
+
+    button.addEventListener("click", () =>
+      withBusy(button, () => openRoster(entry)),
+    );
+
+    return button;
+  };
+
+  const renderSchedule = () => {
+    scheduleBody.replaceChildren();
+
+    if (!state.entries.length) {
+      scheduleBody.appendChild(
+        emptyRow(6, "No classes in this period. Try a different date range."),
+      );
+      return;
+    }
+
+    state.entries.forEach((entry) => {
+      const row = el("tr", {
+        className:
+          [
+            entry.isReplacement ? "replacement" : "",
+            entry.date === state.today ? "today" : "",
+          ]
+            .join(" ")
+            .trim() || undefined,
+      });
+
+      const dateCell = makeCell(
+        el(
+          "span",
+          {},
+          `${weekday(entry.date)} ${formatDate(entry.date)}`,
+          entry.date === state.today
+            ? el("span", { className: "badge badge-role", text: "Today" })
+            : null,
+        ),
+      );
+
+      const courseCell = makeCell(
+        el(
+          "span",
+          {},
+          entry.course,
+          entry.isReplacement
+            ? el("span", {
+                className: "badge badge-muted",
+                text: "Replacement",
+              })
+            : null,
+        ),
+      );
+
+      // Only days that already have a session record can show a roster; later
+      // days get theirs when the day comes
+      const rosterCell = entry.id
+        ? makeCell(
+            el(
+              "span",
+              {},
+              rosterButton(entry),
+              entry.status === "active" ? codeButton(entry) : null,
+            ),
+          )
+        : makeCell(
+            el("span", { className: "muted", text: "Opens on the day" }),
+          );
+
+      row.append(
+        dateCell,
+        makeCell(slot(entry)),
+        courseCell,
+        makeCell((entry.class && entry.class.name) || "Unassigned"),
+        makeCell(entry.status),
+        rosterCell,
+      );
+
+      scheduleBody.appendChild(row);
+    });
+  };
+
+  const loadSchedule = async () => {
+    const params = new URLSearchParams();
+
+    if (fromInput.value) {
+      params.set("from", fromInput.value);
+    }
+
+    if (toInput.value) {
+      params.set("to", toInput.value);
+    }
+
+    if (classFilter.value) {
+      params.set("class", classFilter.value);
+    }
+
+    scheduleBody.replaceChildren(loadingRow(6));
+
+    const res = await api(`/sessions/schedule?${params}`);
+
+    if (!res.ok) {
+      const message = res.data.message || "Could not load your schedule";
+
+      showToast(message, "error");
+      scheduleBody.replaceChildren(errorRow(6, message));
+      return;
+    }
+
+    state.entries = res.data.sessions || [];
+    state.today = res.data.today || "";
+
+    renderSchedule();
+  };
+
+  // ---------- Roster ----------
+  // A student with no record is "Not checked in" while the class is running,
+  // "Absent" once it has ended, and nothing special if it never took place
+  const statusOf = (item, info) => {
+    const record = item.attendance;
+
+    if (record) {
+      return record.isValid ? record.status : "Invalid";
+    }
+
+    if (
+      info.session.status === "cancelled" ||
+      info.session.status === "postponed"
+    ) {
+      return "-";
+    }
+
+    if (info.ended) {
+      return "Absent";
+    }
+
+    return info.started ? "Not checked in" : "Not started";
+  };
+
+  const attendedLabel = (record) => {
+    if (!record) {
+      return "-";
+    }
+
+    if (record.classAttended === true) {
+      return "Yes";
+    }
+
+    return record.classAttended === false ? "No" : "Pending";
+  };
+
+  const renderRoster = (info) => {
+    const { session } = info;
+    const statuses = info.roster.map((item) => statusOf(item, info));
+    const count = (label) => statuses.filter((s) => s === label).length;
+
+    rosterTitle.textContent = session.course;
+    rosterSummary.textContent = `${(session.class && session.class.name) || "No class"} \u00b7 ${weekday(session.date)} ${formatDate(session.date)}, ${slot(session)}`;
+
+    const missing = info.ended ? "Absent" : "Not checked in";
+    const parts = [
+      `Present ${count("present")}`,
+      `Late ${count("late")}`,
+      ...(session.status === "cancelled" || session.status === "postponed"
+        ? [`Session ${session.status}`]
+        : [`${missing} ${count(missing)}`]),
+      `Total ${info.roster.length}`,
+    ];
+
+    rosterCounts.textContent = parts.join(" \u00b7 ");
+
+    rosterBody.replaceChildren();
+
+    if (!info.roster.length) {
+      rosterBody.appendChild(
+        emptyRow(5, "No students are assigned to this class yet."),
+      );
+      return;
+    }
+
+    info.roster.forEach((item, index) => {
+      const record = item.attendance;
+      const row = document.createElement("tr");
+
+      row.append(
+        makeCell(item.student.name),
+        makeCell(statuses[index]),
+        makeCell(record && record.signIn ? formatClock(record.signIn) : "-"),
+        makeCell(record && record.signOut ? formatClock(record.signOut) : "-"),
+        makeCell(attendedLabel(record)),
+      );
+
+      rosterBody.appendChild(row);
+    });
+  };
+
+  const showRosterDialog = () =>
+    typeof rosterDialog.showModal === "function"
+      ? rosterDialog.showModal()
+      : rosterDialog.setAttribute("open", "");
+
+  const closeRosterDialog = () => {
+    if (typeof rosterDialog.close === "function") {
+      rosterDialog.close();
+    } else {
+      rosterDialog.removeAttribute("open");
+    }
+
+    state.rosterSessionId = null;
+  };
+
+  const loadRoster = async () => {
+    if (!state.rosterSessionId) {
+      return;
+    }
+
+    const res = await api(`/sessions/${state.rosterSessionId}/roster`);
+
+    if (!res.ok) {
+      // A toast would sit behind the open dialog, so show the error inside it
+      rosterError.textContent = res.data.message || "Could not load the roster";
+      return;
+    }
+
+    rosterError.textContent = "";
+    renderRoster(res.data);
+  };
+
+  const openRoster = async (entry) => {
+    state.rosterSessionId = entry.id;
+
+    rosterTitle.textContent = entry.course;
+    rosterSummary.textContent = "Loading...";
+    rosterCounts.textContent = "";
+    rosterError.textContent = "";
+    rosterBody.replaceChildren(loadingRow(5));
+
+    showRosterDialog();
+    await loadRoster();
+  };
+
+  // ---------- Panels ----------
+  const openSchedule = async () => {
+    showPanel("instructorScheduleContainer", scheduleButton);
+
+    if (!state.datesSet) {
+      state.datesSet = true;
+      fromInput.value = fromInput.value || todayLagos();
+      toInput.value = toInput.value || addDays(fromInput.value, 13);
+    }
+
+    await loadTimetables();
+
+    fillSelect(classFilter, myClasses(), {
+      placeholder: "All my classes",
+      selected: classFilter.value,
+    });
+
+    await loadSchedule();
+  };
+
+  const openTimetables = async () => {
+    showPanel("instructorTimetablesContainer", timetablesButton);
+    timetablesBody.replaceChildren(loadingRow(6));
+
+    if (await loadTimetables()) {
+      renderTimetables();
+    } else {
+      timetablesBody.replaceChildren(
+        errorRow(6, "Could not load your timetables"),
+      );
+    }
+  };
+
+  const report = NIIT.createReport({
+    path: "/reports/instructor/attendance",
+    classPlaceholder: "All my classes",
+    ids: {
+      course: "instCourse",
+      class: "instClass",
+      student: "instStudent",
+      date: "instDate",
+      courseList: "instCourseList",
+      studentList: "instStudentList",
+      apply: "instApply",
+      clear: "instClear",
+      export: "instExport",
+      tableBody: "instReportBody",
+      count: "instCount",
+      pager: "instPager",
+      prev: "instPrev",
+      next: "instNext",
+      pageInfo: "instPageInfo",
+    },
+    loadOptions: async () => {
+      const [students, timetablesOk] = await Promise.all([
+        api("/users/my-students"),
+        loadTimetables(),
+      ]);
+
+      return {
+        students: students.ok ? students.data.students || [] : [],
+        courses: [...new Set(state.timetables.map((t) => t.course))],
+        classes: myClasses(),
+        failed: !students.ok || !timetablesOk,
+      };
+    },
+  });
+
+  const openReport = async () => {
+    showPanel("instructorReportContainer", reportButton);
+    await report.open();
+  };
+
+  const summaryButton = byId("instructorSummaryButton");
+
+  const summary = NIIT.createSummary({
+    ids: {
+      class: "isumClass",
+      course: "isumCourse",
+      courseList: "isumCourseList",
+      from: "isumFrom",
+      to: "isumTo",
+      sort: "isumSort",
+      show: "isumShow",
+      export: "isumExport",
+      info: "isumInfo",
+      body: "isumBody",
+    },
+    loadOptions: async () => {
+      const ok = await loadTimetables();
+
+      return {
+        classes: myClasses(),
+        courses: [...new Set(state.timetables.map((t) => t.course))],
+        failed: !ok,
+      };
+    },
+  });
+
+  const openSummary = async () => {
+    showPanel("instructorSummaryContainer", summaryButton);
+    await summary.open();
+  };
+
+  // ---------- Wire up ----------
+  summaryButton.addEventListener("click", openSummary);
+  scheduleButton.addEventListener("click", openSchedule);
+  timetablesButton.addEventListener("click", openTimetables);
+  reportButton.addEventListener("click", openReport);
+
+  loadButton.addEventListener("click", () =>
+    withBusy(loadButton, loadSchedule),
+  );
+  classFilter.addEventListener("change", loadSchedule);
+
+  rosterRefresh.addEventListener("click", () =>
+    withBusy(rosterRefresh, loadRoster),
+  );
+  rosterClose.addEventListener("click", closeRosterDialog);
+  rosterDialog.addEventListener("close", () => {
+    state.rosterSessionId = null;
+  });
+
+  // Start on the schedule: it's what an instructor opens the page to see
+  openSchedule();
+});
+</file>
+
+<file path="frontend/js/sessions.js">
+// Admin: schedule view. Postpone or cancel a class day, schedule / reschedule /
+// cancel a replacement, and undo postponements and cancellations.
+// The server decides which actions each row allows (entry.actions); this file
+// only shows them and sends the right request.
+// Needs: common.js (NIIT helpers) loaded first.
+document.addEventListener("DOMContentLoaded", () => {
+  if (!document.getElementById("sessionsContainer")) {
+    return;
+  }
+
+  const {
+    api,
+    showToast,
+    withBusy,
+    el,
+    showPanel,
+    makeCell,
+    emptyRow,
+    loadingRow,
+    errorRow,
+    formatDate,
+    getClasses,
+    fillSelect,
+  } = NIIT;
+  const byId = (id) => document.getElementById(id);
+
+  // ---------- DOM ----------
+  const openButton = byId("manageSessionsButton");
+  const fromInput = byId("sessionFrom");
+  const toInput = byId("sessionTo");
+  const classFilter = byId("sessionClassFilter");
+  const loadButton = byId("loadSessionsButton");
+  const tableBody = byId("sessionsTableBody");
+
+  const dialog = byId("sessionDialog");
+  const dialogForm = byId("sessionDialogForm");
+  const dialogTitle = byId("sessionDialogTitle");
+  const dialogSummary = byId("sessionDialogSummary");
+  const dialogError = byId("sessionDialogError");
+  const dialogCancel = byId("sessionDialogCancel");
+  const dialogConfirm = byId("sessionDialogConfirm");
+  const reasonGroup = byId("sessionReasonGroup");
+  const reasonInput = byId("sessionReason");
+  const replacementRow = byId("scheduleReplacementRow");
+  const replacementToggle = byId("scheduleReplacement");
+  const replacementFields = byId("replacementFields");
+  const replacementDate = byId("replacementDate");
+  const replacementStart = byId("replacementStart");
+  const replacementEnd = byId("replacementEnd");
+
+  // ---------- State ----------
+  const state = { entries: [], today: "", pending: null, opened: false };
+
+  // ---------- Dates ----------
+  const DAY_MS = 24 * 60 * 60 * 1000;
+
+  const todayLagos = () =>
+    new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(
+      new Date(),
+    );
+
+  const addDays = (key, days) =>
+    new Date(new Date(`${key}T00:00:00.000Z`).getTime() + days * DAY_MS)
+      .toISOString()
+      .slice(0, 10);
+
+  const weekday = (key) =>
+    new Date(`${key}T00:00:00.000Z`).toLocaleDateString("en-GB", {
+      timeZone: "UTC",
+      weekday: "short",
+    });
+
+  const slot = (item) => `${item.startTime}\u00a0\u2013\u00a0${item.endTime}`;
+
+  const laterOf = (a, b) => (a > b ? a : b);
+
+  // ---------- What each action looks like ----------
+  // replacement: "optional" shows a checkbox, "required" always asks for it
+  const ACTIONS = {
+    postpone: {
+      label: "Postpone",
+      title: "Postpone session",
+      confirm: "Postpone",
+      reason: true,
+      replacement: "optional",
+      warning:
+        "Attendance already recorded for this session will be marked invalid.",
+    },
+    cancel: {
+      label: "Cancel class",
+      title: "Cancel session",
+      confirm: "Cancel session",
+      reason: true,
+      danger: true,
+      warning:
+        "Attendance already recorded for this session will be marked invalid.",
+    },
+    add_replacement: {
+      label: "Add replacement",
+      title: "Schedule a replacement session",
+      confirm: "Schedule",
+      reason: false,
+      replacement: "required",
+    },
+    reschedule: {
+      label: "Reschedule",
+      title: "Reschedule replacement session",
+      confirm: "Reschedule",
+      reason: true,
+      replacement: "required",
+      warning: "Any attendance already recorded for it will be deleted.",
+    },
+    cancel_replacement: {
+      label: "Cancel replacement",
+      title: "Cancel replacement session",
+      confirm: "Cancel replacement",
+      reason: true,
+      danger: true,
+      warning:
+        "The original session stays postponed, with no replacement scheduled.",
+    },
+    undo_postponement: {
+      label: "Undo postponement",
+      ask: "Undo this postponement? Its replacement session (if any) will be removed.",
+    },
+    undo_cancellation: {
+      label: "Undo cancellation",
+      ask: "Undo this cancellation and restore the session?",
+    },
+  };
+
+  // ---------- Requests ----------
+  // Turns an action + row + form values into the API call. Days that have no
+  // session record yet are addressed by timetable + date ("occurrence").
+  const requestFor = (action, entry, values = {}) => {
+    const reason = values.reason || undefined;
+    const replacement = values.withReplacement
+      ? {
+          replacementDate: values.date,
+          replacementStartTime: values.start,
+          replacementEndTime: values.end,
+        }
+      : {};
+
+    switch (action) {
+      case "postpone":
+        return entry.id
+          ? {
+              path: `/sessions/${entry.id}/postpone`,
+              body: { reason, ...replacement },
+            }
+          : {
+              path: "/sessions/postpone-occurrence",
+              body: {
+                timetable: entry.timetable,
+                date: entry.date,
+                reason,
+                ...replacement,
+              },
+            };
+
+      case "cancel":
+        return entry.id
+          ? { path: `/sessions/${entry.id}/cancel`, body: { reason } }
+          : {
+              path: "/sessions/cancel-occurrence",
+              body: { timetable: entry.timetable, date: entry.date, reason },
+            };
+
+      // A postponed original gets its replacement; a replacement row is
+      // itself rescheduled. Both go through the postpone endpoint.
+      case "add_replacement":
+      case "reschedule":
+        return {
+          path: `/sessions/${entry.id}/postpone`,
+          body: { reason, ...replacement },
+        };
+
+      case "cancel_replacement":
+        return {
+          path: `/sessions/${entry.id}/cancel-replacement`,
+          body: { reason },
+        };
+
+      case "undo_postponement":
+        return { path: `/sessions/${entry.id}/undo-postponement`, body: {} };
+
+      case "undo_cancellation":
+        return { path: `/sessions/${entry.id}/undo-cancellation`, body: {} };
+
+      default:
+        throw new Error(`Unknown action: ${action}`);
+    }
+  };
+
+  const send = (request) =>
+    api(request.path, { method: "PATCH", body: request.body });
+
+  // ---------- Attendance code ----------
+  const codeDialog = document.createElement("dialog");
+  codeDialog.className = "form-dialog";
+  const codeTitle = document.createElement("h3");
+  const codeValue = document.createElement("div");
+  const codeTimer = document.createElement("p");
+  const codeError = document.createElement("p");
+  codeError.className = "error";
+  const codeClose = document.createElement("button");
+
+  codeValue.style.cssText =
+    "font-size:4rem;font-weight:700;letter-spacing:0.3em;text-align:center;margin:1rem 0;font-variant-numeric:tabular-nums";
+  codeTimer.style.textAlign = "center";
+  codeClose.type = "button";
+  codeClose.textContent = "Close";
+  codeDialog.append(codeTitle, codeValue, codeTimer, codeError, codeClose);
+  document.body.appendChild(codeDialog);
+
+  let codeSessionId = null;
+  let codeTimerId = null;
+  let codeLeft = 0;
+  let codeFetching = false;
+
+  const refreshCode = async () => {
+    if (!codeSessionId || codeFetching) {
+      return;
+    }
+
+    codeFetching = true;
+    const res = await api(`/attendance/session-code/${codeSessionId}`);
+    codeFetching = false;
+
+    if (!res.ok) {
+      codeValue.textContent = "------";
+      codeError.textContent = res.data.message || "Could not load the code";
+      return;
+    }
+
+    codeError.textContent = "";
+    codeValue.textContent = res.data.code;
+    codeLeft = res.data.expiresInSeconds;
+  };
+
+  const tickCode = () => {
+    codeLeft -= 1;
+
+    if (codeLeft <= 0) {
+      refreshCode();
+    }
+
+    codeTimer.textContent =
+      codeLeft > 0 ? `New code in ${codeLeft}s` : "Refreshing...";
+  };
+
+  const openCode = async (entry) => {
+    clearInterval(codeTimerId);
+    codeSessionId = entry.id;
+    codeTitle.textContent = `${entry.course} \u2013 attendance code`;
+    codeValue.textContent = "------";
+    codeTimer.textContent = "";
+    codeError.textContent = "";
+    codeLeft = 0;
+    codeDialog.showModal();
+    await refreshCode();
+    codeTimerId = setInterval(tickCode, 1000);
+  };
+
+  codeClose.addEventListener("click", () => codeDialog.close());
+  codeDialog.addEventListener("close", () => {
+    clearInterval(codeTimerId);
+    codeSessionId = null;
+  });
+
+  const codeButton = (entry) => {
+    const button = el("button", {
+      type: "button",
+      text: "Show code",
+      title: "Show the attendance code for students",
+    });
+
+    button.addEventListener("click", () =>
+      withBusy(button, () => openCode(entry)),
+    );
+
+    return button;
+  };
+
+  // ---------- Table ----------
+  const detailLines = (entry) => {
+    const lines = [];
+
+    if (entry.reason) {
+      lines.push(`Reason: ${entry.reason}`);
+    }
+
+    if (entry.replacement) {
+      lines.push(
+        `Moved to ${weekday(entry.replacement.date)} ${formatDate(entry.replacement.date)}, ${entry.replacement.startTime}\u00a0\u2013\u00a0${entry.replacement.endTime}`,
+      );
+    } else if (entry.status === "postponed") {
+      lines.push("No replacement scheduled yet");
+    }
+
+    if (entry.original) {
+      lines.push(
+        `Replaces ${weekday(entry.original.date)} ${formatDate(entry.original.date)}, ${entry.original.startTime}\u00a0\u2013\u00a0${entry.original.endTime}`,
+      );
+    }
+
+    return lines;
+  };
+
+  const actionButton = (action, entry) => {
+    const button = el("button", {
+      type: "button",
+      text: ACTIONS[action].label,
+      className: ACTIONS[action].danger ? "btn-danger-outline" : undefined,
+    });
+
+    button.addEventListener("click", () =>
+      withBusy(button, async () => {
+        if (ACTIONS[action].ask) {
+          await runDirect(action, entry);
+        } else {
+          openDialog(action, entry);
+        }
+      }),
+    );
+
+    return button;
+  };
+
+  const renderRows = () => {
+    tableBody.replaceChildren();
+
+    if (!state.entries.length) {
+      tableBody.appendChild(
+        emptyRow(
+          7,
+          "No classes in this period. Check the dates, and that active timetables cover them.",
+        ),
+      );
+      return;
+    }
+
+    state.entries.forEach((entry) => {
+      const row = el("tr", {
+        className:
+          [
+            entry.isReplacement ? "replacement" : "",
+            entry.date === state.today ? "today" : "",
+          ]
+            .join(" ")
+            .trim() || undefined,
+      });
+
+      const dateCell = makeCell(
+        el(
+          "span",
+          {},
+          `${weekday(entry.date)} ${formatDate(entry.date)}`,
+          entry.date === state.today
+            ? el("span", { className: "badge badge-role", text: "Today" })
+            : null,
+        ),
+      );
+
+      const courseCell = makeCell(
+        el(
+          "span",
+          {},
+          entry.course,
+          entry.isReplacement
+            ? el("span", {
+                className: "badge badge-muted",
+                text: "Replacement",
+              })
+            : null,
+        ),
+      );
+
+      const actionsCell = makeCell("");
+
+      if (entry.id && entry.status === "active") {
+        actionsCell.appendChild(codeButton(entry));
+      }
+
+      entry.actions.forEach((action) =>
+        actionsCell.appendChild(actionButton(action, entry)),
+      );
+
+      row.append(
+        dateCell,
+        makeCell(slot(entry)),
+        courseCell,
+        makeCell((entry.class && entry.class.name) || "Unassigned"),
+        makeCell((entry.instructor && entry.instructor.name) || "N/A"),
+        makeCell(entry.status),
+        actionsCell,
+      );
+
+      tableBody.appendChild(row);
+    });
+  };
+
+  // ---------- Data ----------
+  const load = async () => {
+    const params = new URLSearchParams();
+
+    if (fromInput.value) {
+      params.set("from", fromInput.value);
+    }
+
+    if (toInput.value) {
+      params.set("to", toInput.value);
+    }
+
+    if (classFilter.value) {
+      params.set("class", classFilter.value);
+    }
+
+    tableBody.replaceChildren(loadingRow(7));
+
+    const res = await api(`/sessions/schedule?${params}`);
+
+    if (!res.ok) {
+      const message = res.data.message || "Could not load sessions";
+
+      showToast(message, "error");
+      tableBody.replaceChildren(errorRow(7, message));
+      return;
+    }
+
+    state.entries = res.data.sessions || [];
+    state.today = res.data.today || "";
+
+    renderRows();
+  };
+
+  const loadFilterClasses = async () => {
+    const { classes, error } = await getClasses();
+
+    if (error) {
+      showToast(error, "error");
+    }
+
+    fillSelect(classFilter, classes, {
+      placeholder: "All classes",
+      selected: classFilter.value,
+    });
+  };
+
+  // ---------- Undo (no form needed) ----------
+  const runDirect = async (action, entry) => {
+    if (!window.confirm(ACTIONS[action].ask)) {
+      return;
+    }
+
+    const res = await send(requestFor(action, entry));
+
+    showToast(
+      res.data.message || (res.ok ? "Done" : "Request failed"),
+      res.ok ? "success" : "error",
+    );
+
+    if (res.ok) {
+      await load();
+    }
+  };
+
+  // ---------- Dialog ----------
+  const showDialog = () =>
+    typeof dialog.showModal === "function"
+      ? dialog.showModal()
+      : dialog.setAttribute("open", "");
+
+  const closeDialog = () => {
+    if (typeof dialog.close === "function") {
+      dialog.close();
+    } else {
+      dialog.removeAttribute("open");
+    }
+
+    state.pending = null;
+  };
+
+  const syncReplacementFields = () => {
+    const config = ACTIONS[state.pending.action];
+    const needed =
+      config.replacement === "required" ||
+      (config.replacement === "optional" && replacementToggle.checked);
+
+    replacementFields.hidden = !needed;
+  };
+
+  const openDialog = (action, entry) => {
+    const config = ACTIONS[action];
+
+    state.pending = { action, entry };
+
+    dialogTitle.textContent = config.title;
+    dialogSummary.replaceChildren(
+      ...[
+        el("div", {
+          text: `${entry.course} \u00b7 ${(entry.class && entry.class.name) || "No class"} \u00b7 ${weekday(entry.date)} ${formatDate(entry.date)}, ${slot(entry)}`,
+        }),
+        config.warning
+          ? el("div", { className: "dialog-warning", text: config.warning })
+          : null,
+      ].filter(Boolean),
+    );
+
+    dialogError.textContent = "";
+    reasonInput.value = "";
+    reasonGroup.hidden = !config.reason;
+
+    replacementRow.hidden = config.replacement !== "optional";
+    replacementToggle.checked = true;
+
+    // A replacement can't be earlier than today or than the original session
+    const earliest = laterOf(
+      state.today,
+      entry.original ? entry.original.date : entry.date,
+    );
+
+    replacementDate.min = earliest;
+    replacementDate.value = action === "reschedule" ? entry.date : "";
+    replacementStart.value = entry.startTime;
+    replacementEnd.value = entry.endTime;
+
+    dialogConfirm.textContent = config.confirm;
+    dialogConfirm.classList.toggle("btn-danger", Boolean(config.danger));
+
+    syncReplacementFields();
+    showDialog();
+  };
+
+  // Returns { values } or { error }
+  const readDialog = () => {
+    const { action, entry } = state.pending;
+    const config = ACTIONS[action];
+    const withReplacement =
+      config.replacement === "required" ||
+      (config.replacement === "optional" && replacementToggle.checked);
+
+    const values = {
+      reason: config.reason ? reasonInput.value.trim() : "",
+      withReplacement,
+      date: replacementDate.value,
+      start: replacementStart.value,
+      end: replacementEnd.value,
+    };
+
+    if (!withReplacement) {
+      return { values };
+    }
+
+    if (!values.date || !values.start || !values.end) {
+      return { error: "Enter the replacement date, start time and end time." };
+    }
+
+    if (values.end <= values.start) {
+      return { error: "The end time must be after the start time." };
+    }
+
+    if (new Date(`${values.date}T${values.start}:00+01:00`) <= new Date()) {
+      return { error: "The replacement must be scheduled for a future time." };
+    }
+
+    const earliest = laterOf(
+      state.today,
+      entry.original ? entry.original.date : entry.date,
+    );
+
+    if (values.date < earliest) {
+      return {
+        error: "The replacement can't be before the original session.",
+      };
+    }
+
+    return { values };
+  };
+
+  const submitDialog = async (event) => {
+    event.preventDefault();
+
+    if (!state.pending) {
+      return;
+    }
+
+    const { values, error } = readDialog();
+
+    if (error) {
+      dialogError.textContent = error;
+      return;
+    }
+
+    dialogError.textContent = "";
+
+    await withBusy(dialogConfirm, async () => {
+      const { action, entry } = state.pending;
+      const res = await send(requestFor(action, entry, values));
+
+      if (!res.ok) {
+        // The toast would sit behind the open dialog, so show the error here
+        dialogError.textContent = res.data.message || "Request failed";
+        return;
+      }
+
+      closeDialog();
+      showToast(res.data.message || "Done");
+      await load();
+    });
+  };
+
+  // ---------- Wire up ----------
+  openButton.addEventListener("click", async () => {
+    showPanel("sessionsContainer", openButton);
+
+    if (!state.opened) {
+      state.opened = true;
+      fromInput.value = fromInput.value || todayLagos();
+      toInput.value = toInput.value || addDays(fromInput.value, 13);
+    }
+
+    await Promise.all([loadFilterClasses(), load()]);
+  });
+
+  loadButton.addEventListener("click", () => withBusy(loadButton, load));
+  classFilter.addEventListener("change", load);
+
+  replacementToggle.addEventListener("change", () => {
+    if (state.pending) {
+      syncReplacementFields();
+    }
+  });
+
+  dialogForm.addEventListener("submit", submitDialog);
+  dialogCancel.addEventListener("click", closeDialog);
+  dialog.addEventListener("close", () => {
+    state.pending = null;
+  });
+});
+</file>
+
+<file path="frontend/js/student.js">
+// Student dashboard: current session (check in / out), summary numbers and
+// the student's own attendance history with course / date filters.
+// Needs: common.js (NIIT helpers) loaded first.
+document.addEventListener("DOMContentLoaded", () => {
+  const {
+    api,
+    showToast,
+    withBusy,
+    el,
+    createAutocomplete,
+    getUser,
+    formatClock,
+    buildAttendanceRow,
+    emptyRow,
+    loadingRow,
+    errorRow,
+    makeCell,
+  } = NIIT;
+  const byId = (id) => document.getElementById(id);
+
+  // The student section is in the page for every role, so check who is signed in
+  const user = getUser();
+
+  if (!byId("studentDashboard") || !user || user.role !== "student") {
+    return;
+  }
+
+  const REPORT_PATH = "/reports/student/attendance";
+  const SUMMARY_PATH = "/reports/student/summary";
+  const TARGET_RATE = 75; // rate that gets a green badge; half of it amber
+  const POLL_MS = 30000; // how often the session card refreshes itself
+
+  // ---------- DOM ----------
+  const dashboard = byId("studentDashboard");
+  const sessionBox = byId("currentSession");
+  const courseInput = byId("studentCourseFilter");
+  const courseList = byId("studentCourseSuggestions");
+  const dateInput = byId("studentDateFilter");
+  const filterButton = byId("filterStudentAttendanceButton");
+  const clearButton = byId("clearStudentAttendanceFiltersButton");
+  const tableBody = byId("studentAttendanceTableBody");
+
+  // The summary row isn't in the HTML; it is added under the page subtitle
+  const summary = el("div", { id: "studentSummary", className: "stat-row" });
+  dashboard.querySelector(".page-subtitle").after(summary);
+
+  // Per-course breakdown, shown under the tiles when there is more than one
+  const courseSummary = el("div", { id: "studentCourseSummary" });
+  summary.after(courseSummary);
+
+  // ---------- State ----------
+  const state = {
+    records: [], // all of this student's attendance records
+    courses: [], // course names for the filter search box
+    session: null, // today's active session, if any
+    sessionError: "", // set when the session could not be loaded
+    sessionRetry: true, // false when trying again can't help (e.g. no class yet)
+    summary: null, // server-side totals, including sessions never attended
+  };
+
+  // ---------- Summary ----------
+  // Comes from the server so it can count sessions the student never signed in
+  // to (those have no attendance record to count on this side).
+  const rateTone = (rate) => {
+    if (rate >= TARGET_RATE) {
+      return "success";
+    }
+
+    return rate >= TARGET_RATE / 2 ? "warn" : "danger";
+  };
+
+  const rateText = (rate) =>
+    rate === null || rate === undefined ? "-" : `${rate}%`;
+
+  const tile = (label, value, tone) =>
+    el(
+      "div",
+      { className: `stat${tone ? ` stat-${tone}` : ""}` },
+      el("div", { className: "stat-value", text: String(value) }),
+      el("div", { className: "stat-label", text: label }),
+    );
+
+  const renderSummary = () => {
+    const data = state.summary;
+
+    if (!data) {
+      summary.replaceChildren();
+      courseSummary.replaceChildren();
+      return;
+    }
+
+    summary.replaceChildren(
+      tile(
+        "Attendance rate",
+        rateText(data.rate),
+        data.rate === null ? "" : rateTone(data.rate),
+      ),
+      tile("Sessions held", data.held),
+      tile("On time", data.present),
+      tile("Late", data.late),
+      tile("Absent", data.absent, data.absent ? "danger" : ""),
+    );
+
+    if (!data.byCourse || data.byCourse.length < 2) {
+      courseSummary.replaceChildren();
+      return;
+    }
+
+    const body = document.createElement("tbody");
+
+    data.byCourse.forEach((course) => {
+      const row = document.createElement("tr");
+
+      row.append(
+        makeCell(course.course),
+        makeCell(String(course.held)),
+        makeCell(String(course.present)),
+        makeCell(String(course.late)),
+        makeCell(String(course.absent)),
+        makeCell(
+          course.rate === null
+            ? "-"
+            : el("span", {
+                className: `badge badge-${rateTone(course.rate)}`,
+                text: `${course.rate}%`,
+              }),
+        ),
+      );
+
+      body.appendChild(row);
+    });
+
+    const head = document.createElement("thead");
+    const headRow = document.createElement("tr");
+
+    ["Course", "Held", "On time", "Late", "Absent", "Rate"].forEach((label) =>
+      headRow.appendChild(el("th", { scope: "col", text: label })),
+    );
+    head.appendChild(headRow);
+
+    courseSummary.replaceChildren(
+      el("h3", { text: "By course" }),
+      el(
+        "div",
+        { className: "table-scroll" },
+        el("table", { className: "report-table" }, head, body),
+      ),
+    );
+  };
+
+  // ---------- Current session ----------
+  // Session dates are stored as the Lagos calendar day, times as "HH:mm" (WAT, UTC+1)
+  const sessionWindow = (session) => {
+    const day = String(session.date).slice(0, 10);
+
+    return {
+      start: new Date(`${day}T${session.startTime}:00+01:00`),
+      end: new Date(`${day}T${session.endTime}:00+01:00`),
+    };
+  };
+
+  // Works out what the card should say and which buttons are usable.
+  // This is only a hint for the UI: the server decides what is really allowed.
+  const describeSession = (session, record) => {
+    const { start, end } = sessionWindow(session);
+    const now = new Date();
+
+    if (!record) {
+      if (now < start) {
+        return {
+          label: "Not started",
+          tone: "muted",
+          note: `Check-in opens at ${session.startTime}.`,
+        };
+      }
+
+      if (now > end) {
+        return {
+          label: "Ended",
+          tone: "danger",
+          note: "This session has ended.",
+        };
+      }
+
+      return {
+        label: "Not checked in",
+        tone: "warn",
+        note: "Check in now to be marked present.",
+        canCheckIn: true,
+      };
+    }
+
+    if (!record.isValid) {
+      return {
+        label: "Invalidated",
+        tone: "danger",
+        note:
+          record.invalidationReason ||
+          "Your attendance for this session was invalidated.",
+      };
+    }
+
+    if (record.signOut) {
+      const outcome =
+        record.classAttended === true
+          ? "Counted as attended."
+          : "Not enough time in class to count as attended.";
+
+      return {
+        label: "Checked out",
+        tone: "success",
+        note: `Signed out at ${formatClock(record.signOut)}. ${outcome}`,
+      };
+    }
+
+    return {
+      label: "Checked in",
+      tone: "success",
+      note:
+        `Signed in at ${formatClock(record.signIn)}` +
+        `${record.status === "late" ? " (late)" : ""}. ` +
+        "Remember to check out before you leave.",
+      canCheckOut: true,
+    };
+  };
+
+    // ---------- Check-in (code + location) ----------
+  const getLocation = () =>
+    new Promise((resolve, reject) => {
+      if (!navigator.geolocation) {
+        reject(new Error("Your browser does not support location"));
+        return;
+      }
+
+      navigator.geolocation.getCurrentPosition(
+        (pos) =>
+          resolve({
+            latitude: pos.coords.latitude,
+            longitude: pos.coords.longitude,
+            accuracy: pos.coords.accuracy,
+          }),
+        (err) =>
+          reject(
+            new Error(
+              err.code === 1
+                ? "Location permission was denied. Allow location for this site and try again."
+                : "Could not get your location. Please try again.",
+            ),
+          ),
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 },
+      );
+    });
+
+  // Shows a small dialog and resolves with the 6-digit code, or null if cancelled
+  const askForCode = () =>
+    new Promise((resolve) => {
+      const dialog = document.createElement("dialog");
+      dialog.className = "form-dialog";
+
+      const title = document.createElement("h3");
+      title.textContent = "Enter attendance code";
+
+      const hint = document.createElement("p");
+      hint.textContent = "Type the code your instructor is showing in class.";
+
+      const input = document.createElement("input");
+      input.type = "text";
+      input.inputMode = "numeric";
+      input.maxLength = 6;
+      input.autocomplete = "one-time-code";
+      input.placeholder = "123456";
+
+      const error = document.createElement("p");
+      error.className = "error";
+
+      const submit = document.createElement("button");
+      submit.type = "button";
+      submit.textContent = "Check in";
+
+      const cancel = document.createElement("button");
+      cancel.type = "button";
+      cancel.className = "btn-outline";
+      cancel.textContent = "Cancel";
+
+      let result = null;
+
+      const send = () => {
+        const value = input.value.trim();
+
+        if (!/^\d{6}$/.test(value)) {
+          error.textContent = "Enter the 6-digit code.";
+          return;
+        }
+
+        result = value;
+        dialog.close();
+      };
+
+      submit.addEventListener("click", send);
+      input.addEventListener("keydown", (event) => {
+        if (event.key === "Enter") {
+          send();
+        }
+      });
+      cancel.addEventListener("click", () => dialog.close());
+      dialog.addEventListener("close", () => {
+        dialog.remove();
+        resolve(result);
+      });
+
+      dialog.append(title, hint, input, error, submit, cancel);
+      document.body.appendChild(dialog);
+      dialog.showModal();
+      input.focus();
+    });
+
+  const checkIn = async (sessionId) => {
+    const code = await askForCode();
+
+    if (!code) {
+      return;
+    }
+
+    let position;
+
+    try {
+      position = await getLocation();
+    } catch (error) {
+      showToast(error.message, "error");
+      return;
+    }
+
+    const res = await api("/attendance/check-in", {
+      method: "POST",
+      body: { sessionId, code, ...position },
+    });
+
+    showToast(
+      res.data.message || (res.ok ? "Done" : "Request failed"),
+      res.ok ? "success" : "error",
+    );
+
+    if (res.ok) {
+      await refresh({ table: true });
+    }
+  };
+
+  const act = async (action, sessionId) => {
+    const res = await api(`/attendance/${action}`, {
+      method: "POST",
+      body: { sessionId },
+    });
+
+    showToast(
+      res.data.message || (res.ok ? "Done" : "Request failed"),
+      res.ok ? "success" : "error",
+    );
+
+    if (res.ok) {
+      await refresh({ table: true });
+    }
+  };
+
+  const renderSession = () => {
+    sessionBox.replaceChildren();
+
+    if (state.sessionError) {
+      sessionBox.append(
+        el("p", { className: "session-empty", text: state.sessionError }),
+        ...(state.sessionRetry
+          ? [
+              el("button", {
+                type: "button",
+                className: "btn-outline",
+                text: "Try again",
+                onClick: () => refresh(),
+              }),
+            ]
+          : []),
+      );
+      return;
+    }
+
+    const session = state.session;
+
+    if (!session) {
+      sessionBox.append(
+        el("p", {
+          className: "session-empty",
+          text: "No class is in session right now.",
+        }),
+      );
+      return;
+    }
+
+    const record = state.records.find(
+      (item) => item.session && item.session._id === session._id,
+    );
+    const info = describeSession(session, record);
+
+    const checkInButton = el("button", {
+      type: "button",
+      text: "Check in",
+      disabled: !info.canCheckIn,
+    });
+
+    const checkOutButton = el("button", {
+      type: "button",
+      className: "btn-outline",
+      text: "Check out",
+      disabled: !info.canCheckOut,
+    });
+
+    checkInButton.addEventListener("click", () =>
+      withBusy(checkInButton, () => checkIn(session._id)),
+    );
+
+    checkOutButton.addEventListener("click", () =>
+      withBusy(checkOutButton, async () => {
+        const sure = window.confirm(
+          "Check out now? You won't be able to check in again for this session.",
+        );
+
+        if (sure) {
+          await act("check-out", session._id);
+        }
+      }),
+    );
+
+    sessionBox.append(
+      el(
+        "div",
+        { className: "session-card" },
+        el(
+          "div",
+          { className: "session-main" },
+          el("div", { className: "session-title", text: session.course }),
+          el("div", {
+            className: "session-meta",
+            text: `${session.startTime} \u2013 ${session.endTime}`,
+          }),
+          el("div", { className: "session-note", text: info.note }),
+        ),
+        el(
+          "div",
+          { className: "session-state" },
+          el("span", {
+            className: `badge badge-${info.tone}`,
+            text: info.label,
+          }),
+          record && record.isValid && record.status === "late"
+            ? el("span", { className: "badge badge-warn", text: "Late" })
+            : null,
+        ),
+        el(
+          "div",
+          { className: "session-actions" },
+          checkInButton,
+          checkOutButton,
+        ),
+      ),
+    );
+  };
+
+  // ---------- History table ----------
+  const renderAttendance = (records = []) => {
+    tableBody.replaceChildren();
+
+    if (!records.length) {
+      tableBody.appendChild(emptyRow(9, "No attendance records found."));
+      return;
+    }
+
+    records.forEach((record) =>
+      tableBody.appendChild(buildAttendanceRow(record)),
+    );
+  };
+
+  const clearFilters = () => {
+    courseInput.value = "";
+    dateInput.value = "";
+    courseList.innerHTML = "";
+  };
+
+  // ---------- Data ----------
+  // Loads the session and the records together. Pass { table: true } to also
+  // reset the filters and redraw the history table.
+  const refresh = async ({ table = false } = {}) => {
+    const [sessionRes, recordsRes, summaryRes] = await Promise.all([
+      api("/sessions/current"),
+      api(REPORT_PATH),
+      table ? api(SUMMARY_PATH) : null,
+    ]);
+
+    if (recordsRes.ok) {
+      state.records = recordsRes.data.attendance || [];
+      state.courses = [
+        ...new Set(
+          state.records
+            .map((record) => record.session && record.session.course)
+            .filter(Boolean),
+        ),
+      ];
+
+      if (table) {
+        clearFilters();
+        renderAttendance(state.records);
+      }
+    } else if (table) {
+      const message =
+        recordsRes.data.message || "Could not load your attendance";
+
+      showToast(message, "error");
+      tableBody.replaceChildren(errorRow(9, message));
+    }
+
+    // The totals only change after a check-in / check-out, so they are fetched
+    // with the table and not on every 30-second poll
+    if (summaryRes && summaryRes.ok) {
+      state.summary = summaryRes.data.summary;
+      renderSummary();
+    }
+
+    if (sessionRes.ok) {
+      state.session = sessionRes.data.session || null;
+      state.sessionError = "";
+    } else if (sessionRes.status === 404) {
+      // The API answers 404 when nothing is running: not an error
+      state.session = null;
+      state.sessionError = "";
+    } else {
+      state.session = null;
+      state.sessionError =
+        sessionRes.data.message || "Could not load the current session.";
+      // 403 = no class assigned: waiting or retrying won't change that
+      state.sessionRetry = sessionRes.status !== 403;
+    }
+
+    renderSession();
+  };
+
+  // ---------- Filters ----------
+  // The API filters by course OR date, so using one clears the other.
+  createAutocomplete({
+    input: courseInput,
+    list: courseList,
+    getItems: () => state.courses,
+    onType: () => {
+      dateInput.value = "";
+    },
+  });
+
+  dateInput.addEventListener("change", () => {
+    courseInput.value = "";
+    courseList.innerHTML = "";
+  });
+
+  const applyFilter = async () => {
+    const course = courseInput.value.trim();
+    const date = dateInput.value;
+
+    if (!course && !date) {
+      showToast("Pick a course or a date to filter by", "error");
+      return;
+    }
+
+    if (course && date) {
+      showToast("Please use only one filter at a time", "error");
+      return;
+    }
+
+    const path = course
+      ? `${REPORT_PATH}/course/${encodeURIComponent(course)}`
+      : `${REPORT_PATH}/date/${encodeURIComponent(date)}`;
+
+    const res = await api(path);
+
+    if (!res.ok) {
+      showToast(res.data.message || "Could not load attendance", "error");
+      return;
+    }
+
+    renderAttendance(res.data.attendance);
+  };
+
+  // ---------- Wire up ----------
+  filterButton.addEventListener("click", () =>
+    withBusy(filterButton, applyFilter),
+  );
+
+  clearButton.addEventListener("click", () =>
+    withBusy(clearButton, async () => {
+      clearFilters();
+      renderAttendance(state.records);
+    }),
+  );
+
+  tableBody.replaceChildren(loadingRow(9));
+  refresh({ table: true });
+
+  // Keep the card honest while the page stays open (class starts, auto sign-out...)
+  setInterval(() => {
+    if (!document.hidden) {
+      refresh();
+    }
+  }, POLL_MS);
+});
 </file>
 
 <file path="backend/server.js">
@@ -15347,6 +15869,19 @@ dialog.form-dialog::backdrop {
     dialog.form-dialog {
         padding: 20px;
     }
+}
+
+/* Attendance code dialogs */
+dialog.form-dialog input[inputmode="numeric"] {
+    width: 100%;
+    margin-bottom: 14px;
+    font-size: 1.4rem;
+    letter-spacing: 0.3em;
+    text-align: center;
+}
+
+dialog.form-dialog button {
+    margin-right: 8px;
 }
 </file>
 
