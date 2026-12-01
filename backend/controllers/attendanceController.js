@@ -7,6 +7,7 @@ import { checkOutStudent } from "../services/attendanceService.js";
 import { getCurrentCode } from "../utils/attendanceCode.js";
 import { isCodeValid } from "../utils/attendanceCode.js";
 import { checkLocation } from "../utils/location.js";
+import crypto from "crypto";
 
 // A student may only attend sessions that belong to their own class.
 // Returns an error message, or null when it is fine.
