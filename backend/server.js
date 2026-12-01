@@ -36,8 +36,8 @@ app.use("/api/notifications", notificationRoutes);
 app.use("/api/reports", reportRoutes);
 app.use("/api/classes", classRoutes);
 
+app.use(express.static(path.join(import.meta.dirname, "../frontend/html")));
 app.use(express.static(path.join(import.meta.dirname, "../frontend")));
-app.get("/", (req, res) => res.redirect("/html/index.html"));
 
 const PORT = process.env.PORT || 5000;
 
