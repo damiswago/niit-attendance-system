@@ -12,6 +12,26 @@
     --muted: #5a6784;
     --line: #dbe3f0;
 
+    --accent-text: var(--logo-blue);
+    --surface-raised: #ffffff;
+    --tint: #eaf1fc;
+    --tint-strong: #dbe8fc;
+    --tint-soft: #f4f8ff;
+    --tint-hover: #f7faff;
+    --tint-mid: #eef5ff;
+    --tint-mid2: #e3eeff;
+    --tint-line: #cfe0fa;
+    --neutral-bg: #e9edf5;
+    --line-strong: #b7c4dd;
+    --placeholder: #93a0ba;
+    --scrim: rgba(6, 26, 74, 0.45);
+    --scroll-shade: rgba(6, 26, 74, 0.14);
+    --scroll-shade-end: rgba(6, 26, 74, 0);
+    --bad-solid: #b3261e;
+    --bad-line: #f0c4c0;
+    --warn-line: #e2b34b;
+    color-scheme: light;
+
     --ok: #0b7a4b;
     --ok-bg: #e2f5ec;
     --warn: #8a5a00;
@@ -118,12 +138,12 @@ select {
 }
 
 input::placeholder {
-    color: #93a0ba;
+    color: var(--placeholder);
 }
 
 input:hover,
 select:hover {
-    border-color: #b7c4dd;
+    border-color: var(--line-strong);
 }
 
 input:focus,
@@ -280,7 +300,7 @@ p.success {
     display: block;
     margin: 14px auto 0;
     padding: 4px 8px;
-    color: var(--logo-blue);
+    color: var(--accent-text);
     background: none;
     border-color: transparent;
     font-weight: 600;
@@ -320,7 +340,7 @@ p.success {
     margin-top: 18px;
     font-size: 0.9rem;
     font-weight: 600;
-    color: var(--logo-blue);
+    color: var(--accent-text);
 }
 
 /* ---------- Dashboard shell ---------- */
@@ -437,8 +457,8 @@ p.success {
 }
 
 .admin-actions button:hover {
-    color: var(--logo-blue);
-    background: #eaf1fc;
+    color: var(--accent-text);
+    background: var(--tint);
     border-color: transparent;
 }
 
@@ -446,11 +466,11 @@ p.success {
 .admin-actions button.active:hover {
     color: #fff;
     background: var(--logo-blue);
-    border-color: var(--logo-blue);
+    border-color: var(--accent-text);
 }
 
 .filter-actions button+button {
-    color: var(--logo-blue);
+    color: var(--accent-text);
     background: transparent;
     border-color: var(--line);
 }
@@ -458,7 +478,7 @@ p.success {
 .filter-actions button+button:hover {
     color: #fff;
     background: var(--logo-blue);
-    border-color: var(--logo-blue);
+    border-color: var(--accent-text);
 }
 
 #usersContainer,
@@ -474,7 +494,7 @@ p.success {
     box-shadow: var(--shadow);
     overflow-x: auto;
     scrollbar-width: thin;
-    scrollbar-color: #b7c4dd transparent;
+    scrollbar-color: var(--line-strong) transparent;
 }
 
 /* Create user: a centered card */
@@ -516,7 +536,7 @@ p.success {
     display: inline-flex;
     align-items: center;
     margin-bottom: 20px;
-    color: var(--logo-blue);
+    color: var(--accent-text);
     background: var(--surface);
     border-color: var(--line);
 }
@@ -524,13 +544,13 @@ p.success {
 #createTimetableButton:hover {
     color: #fff;
     background: var(--logo-blue);
-    border-color: var(--logo-blue);
+    border-color: var(--accent-text);
 }
 
 #createTimetableButton[aria-expanded="true"] {
     color: #fff;
     background: var(--logo-blue);
-    border-color: var(--logo-blue);
+    border-color: var(--accent-text);
 }
 
 #createTimetableButton[aria-expanded="true"] .close-x {
@@ -592,7 +612,7 @@ p.success {
     max-height: 200px;
     overflow-y: auto;
     margin-top: 4px;
-    background: var(--surface);
+    background: var(--surface-raised);
     border: 1px solid var(--line);
     border-radius: var(--r-sm);
     box-shadow: 0 8px 24px rgba(6, 26, 74, 0.14);
@@ -610,8 +630,8 @@ p.success {
 
 .suggestions div:hover,
 .suggestions div.active {
-    color: var(--logo-blue);
-    background: #eaf1fc;
+    color: var(--accent-text);
+    background: var(--tint);
 }
 
 /* Day toggles: outlined when off, filled with an x when selected */
@@ -625,13 +645,13 @@ p.success {
     display: inline-flex;
     align-items: center;
     padding: 8px 12px 8px 14px;
-    color: var(--logo-blue);
+    color: var(--accent-text);
     background: var(--surface);
     border-color: var(--line);
 }
 
 #dayButtons button:hover {
-    background: #eaf1fc;
+    background: var(--tint);
     border-color: var(--steel);
 }
 
@@ -639,7 +659,7 @@ p.success {
 #dayButtons button.selected:hover {
     color: #fff;
     background: var(--logo-blue);
-    border-color: var(--logo-blue);
+    border-color: var(--accent-text);
 }
 
 .remove-day,
@@ -676,7 +696,7 @@ p.success {
     font-weight: 600;
     color: var(--muted);
     background: var(--surface);
-    border: 1px dashed #b7c4dd;
+    border: 1px dashed var(--line-strong);
     border-radius: var(--r-lg);
 }
 
@@ -694,8 +714,8 @@ th {
     font-weight: 700;
     letter-spacing: 0.05em;
     text-transform: uppercase;
-    color: var(--logo-blue);
-    background: #eaf1fc;
+    color: var(--accent-text);
+    background: var(--tint);
     padding: 10px 14px;
     white-space: nowrap;
 }
@@ -761,7 +781,7 @@ td:first-child {
 td button {
     padding: 5px 12px;
     font-size: 0.8rem;
-    color: var(--logo-blue);
+    color: var(--accent-text);
     background: var(--surface);
     border-color: var(--line);
 }
@@ -773,11 +793,11 @@ td button+button {
 td button:hover {
     color: #fff;
     background: var(--logo-blue);
-    border-color: var(--logo-blue);
+    border-color: var(--accent-text);
 }
 
 tbody tr:hover td {
-    background: #f7faff;
+    background: var(--tint-hover);
 }
 
 tbody tr:last-child td {
@@ -872,7 +892,7 @@ tbody tr:last-child td {
 
 .badge-muted {
     color: var(--muted);
-    background: #e9edf5;
+    background: var(--neutral-bg);
 }
 
 .badge-role {
@@ -881,8 +901,8 @@ tbody tr:last-child td {
 }
 
 td .badge-role {
-    color: var(--logo-blue);
-    background: #dbe8fc;
+    color: var(--accent-text);
+    background: var(--tint-strong);
 }
 
 #roleBadge:empty {
@@ -973,7 +993,7 @@ td .badge-role {
     font-weight: 800;
     letter-spacing: -0.02em;
     line-height: 1.1;
-    color: var(--logo-blue);
+    color: var(--accent-text);
     font-variant-numeric: tabular-nums;
 }
 
@@ -1041,7 +1061,7 @@ td .badge-role {
 }
 
 .btn-outline {
-    color: var(--logo-blue);
+    color: var(--accent-text);
     background: transparent;
     border-color: var(--line);
 }
@@ -1049,17 +1069,17 @@ td .badge-role {
 .btn-outline:hover {
     color: #fff;
     background: var(--logo-blue);
-    border-color: var(--logo-blue);
+    border-color: var(--accent-text);
 }
 
 /* disabled buttons shouldn't react to hover */
 button:disabled:hover {
     background: var(--logo-blue);
-    border-color: var(--logo-blue);
+    border-color: var(--accent-text);
 }
 
 .btn-outline:disabled:hover {
-    color: var(--logo-blue);
+    color: var(--accent-text);
     background: transparent;
     border-color: var(--line);
 }
@@ -1124,7 +1144,7 @@ td select {
 }
 
 td select.unassigned {
-    border-color: #e2b34b;
+    border-color: var(--warn-line);
     background-color: var(--warn-bg);
 }
 
@@ -1187,7 +1207,7 @@ td select.unassigned {
 }
 
 .sessions-table tr.today td {
-    background: #f4f8ff;
+    background: var(--tint-soft);
 }
 
 .sessions-table tr.replacement td:first-child {
@@ -1196,19 +1216,19 @@ td select.unassigned {
 
 td button.btn-danger-outline {
     color: var(--bad);
-    border-color: #f0c4c0;
+    border-color: var(--bad-line);
 }
 
 td button.btn-danger-outline:hover {
     color: #fff;
-    background: var(--bad);
-    border-color: var(--bad);
+    background: var(--bad-solid);
+    border-color: var(--bad-solid);
 }
 
 .btn-danger,
 .btn-danger:hover {
-    background: var(--bad);
-    border-color: var(--bad);
+    background: var(--bad-solid);
+    border-color: var(--bad-solid);
 }
 
 .btn-danger:hover {
@@ -1227,7 +1247,7 @@ dialog#sessionDialog {
     width: min(460px, calc(100vw - 32px));
     padding: 28px;
     color: var(--ink);
-    background: var(--surface);
+    background: var(--surface-raised);
     border: 1px solid var(--line);
     border-top: 5px solid var(--logo-blue);
     border-radius: var(--r-md);
@@ -1235,7 +1255,7 @@ dialog#sessionDialog {
 }
 
 dialog#sessionDialog::backdrop {
-    background: rgba(6, 26, 74, 0.45);
+    background: var(--scrim);
 }
 
 #sessionDialog h3 {
@@ -1265,7 +1285,7 @@ dialog#sessionDialog::backdrop {
 
 .check-row input {
     width: auto;
-    accent-color: var(--logo-blue);
+    accent-color: var(--accent-text);
 }
 
 .field-pair {
@@ -1356,7 +1376,7 @@ dialog#rosterDialog {
     max-height: calc(100vh - 48px);
     padding: 28px;
     color: var(--ink);
-    background: var(--surface);
+    background: var(--surface-raised);
     border: 1px solid var(--line);
     border-top: 5px solid var(--logo-blue);
     border-radius: var(--r-md);
@@ -1364,7 +1384,7 @@ dialog#rosterDialog {
 }
 
 dialog#rosterDialog::backdrop {
-    background: rgba(6, 26, 74, 0.45);
+    background: var(--scrim);
 }
 
 #rosterDialog h3 {
@@ -1375,7 +1395,7 @@ dialog#rosterDialog::backdrop {
     margin-bottom: 14px;
     font-size: 0.9rem;
     font-weight: 700;
-    color: var(--logo-blue);
+    color: var(--accent-text);
 }
 
 .roster-scroll {
@@ -1479,7 +1499,7 @@ dialog#passwordDialog {
     width: min(420px, calc(100vw - 32px));
     padding: 28px;
     color: var(--ink);
-    background: var(--surface);
+    background: var(--surface-raised);
     border: 1px solid var(--line);
     border-top: 5px solid var(--logo-blue);
     border-radius: var(--r-md);
@@ -1487,7 +1507,7 @@ dialog#passwordDialog {
 }
 
 dialog#passwordDialog::backdrop {
-    background: rgba(6, 26, 74, 0.45);
+    background: var(--scrim);
 }
 
 #passwordDialog h3 {
@@ -1597,7 +1617,7 @@ td button.link-button:hover,
     padding: 0;
     font: inherit;
     font-weight: 600;
-    color: var(--logo-blue);
+    color: var(--accent-text);
     background: none;
     border: 0;
     text-align: left;
@@ -1625,7 +1645,7 @@ td button.link-button:hover {
     line-height: 1.5;
     text-align: center;
     color: #fff;
-    background: var(--bad);
+    background: var(--bad-solid);
     border-radius: 999px;
 }
 
@@ -1639,7 +1659,7 @@ td button.link-button:hover {
     overflow-y: auto;
     padding: 6px 0 12px;
     color: var(--ink);
-    background: var(--surface);
+    background: var(--surface-raised);
     border: 1px solid var(--line);
     border-radius: var(--r-md);
     box-shadow: 0 16px 40px rgba(6, 26, 74, 0.22);
@@ -1682,17 +1702,17 @@ td button.link-button:hover {
 }
 
 .notifications-list .notification-item:hover {
-    background: #f4f8ff;
+    background: var(--tint-soft);
     border-color: var(--line);
 }
 
 .notifications-list .notification-item.unread {
-    background: #eef5ff;
+    background: var(--tint-mid);
     box-shadow: inset 4px 0 0 var(--electric);
 }
 
 .notifications-list .notification-item.unread:hover {
-    background: #e3eeff;
+    background: var(--tint-mid2);
 }
 
 .notification-title,
@@ -1727,7 +1747,7 @@ dialog#studentDetailDialog {
     max-height: calc(100vh - 48px);
     padding: 28px;
     color: var(--ink);
-    background: var(--surface);
+    background: var(--surface-raised);
     border: 1px solid var(--line);
     border-top: 5px solid var(--logo-blue);
     border-radius: var(--r-md);
@@ -1735,7 +1755,7 @@ dialog#studentDetailDialog {
 }
 
 dialog#studentDetailDialog::backdrop {
-    background: rgba(6, 26, 74, 0.45);
+    background: var(--scrim);
 }
 
 #studentDetailDialog h3 {
@@ -1841,9 +1861,9 @@ td select {
     margin: 0 0 14px;
     padding: 10px 14px;
     font-size: 0.9rem;
-    color: var(--logo-blue);
-    background: #eaf1fc;
-    border: 1px solid #cfe0fa;
+    color: var(--accent-text);
+    background: var(--tint);
+    border: 1px solid var(--tint-line);
     border-radius: var(--r-md);
 }
 
@@ -1910,8 +1930,8 @@ td select {
 }
 
 .password-toggle:hover {
-    color: var(--logo-blue);
-    background: #eaf1fc;
+    color: var(--accent-text);
+    background: var(--tint);
 }
 
 .password-toggle:active {
@@ -1974,7 +1994,7 @@ dialog.form-dialog {
     width: min(440px, calc(100vw - 32px));
     padding: 28px;
     color: var(--ink);
-    background: var(--surface);
+    background: var(--surface-raised);
     border: 1px solid var(--line);
     border-top: 5px solid var(--logo-blue);
     border-radius: var(--r-md);
@@ -1982,7 +2002,7 @@ dialog.form-dialog {
 }
 
 dialog.form-dialog::backdrop {
-    background: rgba(6, 26, 74, 0.45);
+    background: var(--scrim);
 }
 
 .form-dialog h3 {
@@ -2193,13 +2213,13 @@ dialog.form-dialog button {
 
 .row-menu.row-menu>.row-menu-trigger:hover,
 .row-menu.row-menu>.row-menu-trigger[aria-expanded="true"] {
-    color: var(--logo-blue);
-    background: #eaf1fc;
+    color: var(--accent-text);
+    background: var(--tint);
     border-color: transparent;
 }
 
 .row-menu.row-menu>.row-menu-trigger:active {
-    background: #dbe8fc;
+    background: var(--tint-strong);
 }
 
 .row-menu.row-menu>.row-menu-trigger:disabled {
@@ -2213,7 +2233,7 @@ dialog.form-dialog button {
     max-width: calc(100vw - 16px);
     padding: 6px;
     text-align: left;
-    background: var(--surface);
+    background: var(--surface-raised);
     border: 1px solid var(--line);
     border-radius: var(--r-md);
     box-shadow: var(--shadow-pop);
@@ -2249,8 +2269,8 @@ dialog.form-dialog button {
 
 .row-menu .row-menu-panel .menu-item:hover,
 .row-menu .row-menu-panel .menu-item:focus-visible {
-    color: var(--logo-blue);
-    background: #eaf1fc;
+    color: var(--accent-text);
+    background: var(--tint);
 }
 
 .row-menu .row-menu-panel .menu-item:focus-visible {
@@ -2259,7 +2279,7 @@ dialog.form-dialog button {
 }
 
 .row-menu .row-menu-panel .menu-item:active {
-    background: #dbe8fc;
+    background: var(--tint-strong);
     transform: none;
 }
 
@@ -2350,7 +2370,7 @@ dialog.form-dialog button {
         font-weight: 700;
         letter-spacing: 0.05em;
         text-transform: uppercase;
-        color: var(--logo-blue);
+        color: var(--accent-text);
     }
 
     /* the menu sits alone at the end of the card */
@@ -2391,8 +2411,8 @@ dialog.form-dialog button {
         background:
             linear-gradient(to right, var(--surface) 30%, rgba(255, 255, 255, 0)) left / 40px 100% local no-repeat,
             linear-gradient(to left, var(--surface) 30%, rgba(255, 255, 255, 0)) right / 40px 100% local no-repeat,
-            linear-gradient(to right, rgba(6, 26, 74, 0.14), rgba(6, 26, 74, 0)) left / 14px 100% scroll no-repeat,
-            linear-gradient(to left, rgba(6, 26, 74, 0.14), rgba(6, 26, 74, 0)) right / 14px 100% scroll no-repeat,
+            linear-gradient(to right, var(--scroll-shade), var(--scroll-shade-end)) left / 14px 100% scroll no-repeat,
+            linear-gradient(to left, var(--scroll-shade), var(--scroll-shade-end)) right / 14px 100% scroll no-repeat,
             var(--surface);
     }
 }
@@ -2432,7 +2452,7 @@ dialog.form-dialog button {
 /* Tab strip: clearer pressed and keyboard states */
 .admin-actions button:active {
     transform: none;
-    background: #dbe8fc;
+    background: var(--tint-strong);
 }
 
 .admin-actions button.active:active {
@@ -2609,7 +2629,7 @@ tr.loading td {
     right: -5px;
     width: 12px;
     height: 12px;
-    background: var(--bad);
+    background: var(--bad-solid);
     border: 2px solid var(--navy);
     border-radius: 50%;
 }
@@ -2625,7 +2645,7 @@ tr.loading td {
     max-width: calc(100vw - 24px);
     padding: 6px;
     color: var(--ink);
-    background: var(--surface);
+    background: var(--surface-raised);
     border: 1px solid var(--line);
     border-radius: var(--r-md);
     box-shadow: var(--shadow-pop);
@@ -2668,13 +2688,13 @@ tr.loading td {
 
 .header-menu-panel .menu-item:hover,
 .header-menu-panel .menu-item:focus-visible {
-    color: var(--logo-blue);
-    background: #eaf1fc;
+    color: var(--accent-text);
+    background: var(--tint);
 }
 
 .header-menu-panel .menu-item:hover svg,
 .header-menu-panel .menu-item:focus-visible svg {
-    color: var(--logo-blue);
+    color: var(--accent-text);
 }
 
 .header-menu-panel .menu-item:focus-visible {
@@ -2683,7 +2703,7 @@ tr.loading td {
 }
 
 .header-menu-panel .menu-item:active {
-    background: #dbe8fc;
+    background: var(--tint-strong);
     transform: none;
 }
 
@@ -2728,4 +2748,117 @@ tr.loading td {
     .header-menu-panel .menu-item {
         min-height: 46px;
     }
+}
+
+
+/* ======================= Phase 16: dark theme ======================= */
+/* One token block. Everything that already reads var(--...) follows it. The
+   brand navy / blue / electric identity is kept; surfaces step up in lightness:
+   page < cards < menus, dialogs and dropdowns. */
+:root[data-theme="dark"] {
+    color-scheme: dark;
+
+    --paper: #0b1220;
+    --surface: #131c2e;
+    --surface-raised: #1a2540;
+    --ink: #e3e9f5;
+    --muted: #9aa7c2;
+    --line: #26324d;
+    --line-strong: #3a4a6b;
+    --placeholder: #6b7a99;
+
+    --navy: #0b2158;
+    --logo-blue: #2563d9;
+    --accent-text: #8ab8ff;
+    --electric: #3d97ff;
+
+    --tint: #1b2a47;
+    --tint-strong: #26385e;
+    --tint-soft: #16213a;
+    --tint-hover: #182540;
+    --tint-mid: #1a2847;
+    --tint-mid2: #20315a;
+    --tint-line: #2f4a7d;
+    --neutral-bg: #222e4a;
+
+    --ok: #4cc38a;
+    --ok-bg: #12301f;
+    --warn: #f0b84a;
+    --warn-bg: #33270a;
+    --bad: #ff8f87;
+    --bad-bg: #3b1a1c;
+    --bad-line: #6b2f31;
+    --warn-line: #8a6a1f;
+
+    --scrim: rgba(3, 8, 20, 0.7);
+    --scroll-shade: rgba(0, 0, 0, 0.5);
+    --scroll-shade-end: rgba(0, 0, 0, 0);
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 8px 24px rgba(0, 0, 0, 0.28);
+    --shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.5);
+}
+
+/* dark select arrow (the light one is baked into the data URI) */
+:root[data-theme="dark"] select {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%239aa7c2' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 8l5 5 5-5'/%3E%3C/svg%3E");
+}
+
+:root[data-theme="dark"] dialog {
+    color: var(--ink);
+}
+
+/* theme switch row in the header menu */
+.theme-switch {
+    position: relative;
+    flex-shrink: 0;
+    width: 34px;
+    height: 20px;
+    margin-left: auto;
+    background: var(--line-strong);
+    border-radius: 999px;
+    transition: background-color var(--dur) var(--ease);
+}
+
+.theme-switch::after {
+    content: "";
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 14px;
+    height: 14px;
+    background: #fff;
+    border-radius: 50%;
+    transition: transform var(--dur) var(--ease);
+}
+
+:root[data-theme="dark"] .theme-switch {
+    background: var(--electric);
+}
+
+:root[data-theme="dark"] .theme-switch::after {
+    transform: translateX(14px);
+}
+
+/* icon and label follow the active theme (CSS only, so no flash) */
+.header-menu-panel .theme-sun,
+.header-menu-panel .theme-label-light,
+:root[data-theme="dark"] .header-menu-panel .theme-moon,
+:root[data-theme="dark"] .header-menu-panel .theme-label-dark {
+    display: none;
+}
+
+:root[data-theme="dark"] .header-menu-panel .theme-sun,
+:root[data-theme="dark"] .header-menu-panel .theme-label-light {
+    display: inline;
+}
+
+:root[data-theme="dark"] .header-menu-panel svg.theme-sun {
+    display: block;
+}
+
+/* colour fade only while the theme is being switched (class set for 250ms) */
+:root.theme-transition,
+:root.theme-transition *,
+:root.theme-transition *::before,
+:root.theme-transition *::after {
+    transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, fill 0.2s ease, stroke 0.2s ease, box-shadow 0.2s ease;
 }

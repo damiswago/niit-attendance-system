@@ -80,7 +80,11 @@ document.addEventListener("DOMContentLoaded", () => {
   panel.addEventListener(
     "click",
     (event) => {
-      if (event.target.closest('[role="menuitem"]')) {
+      const item = event.target.closest('[role="menuitem"]');
+
+      // items marked data-keep-open (the theme switch) leave the menu open so
+      // the change is visible straight away
+      if (item && !item.hasAttribute("data-keep-open")) {
         setOpen(false, { restoreFocus: true });
       }
     },
@@ -98,6 +102,14 @@ document.addEventListener("DOMContentLoaded", () => {
       setOpen(false);
     }
   });
+
+  // Theme switch: theme-init.js owns the logic; the icon and label follow
+  // data-theme through CSS
+  const themeToggle = document.getElementById("themeToggle");
+
+  if (themeToggle && window.NIITTheme) {
+    themeToggle.addEventListener("click", () => window.NIITTheme.toggle());
+  }
 
   // The bell is inside the menu, so show unread notifications on the trigger.
   // notifications.js writes the count into #notificationsCount; watch it.
