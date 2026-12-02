@@ -17,6 +17,7 @@ document.addEventListener("DOMContentLoaded", () => {
     el,
     showPanel,
     makeCell,
+    makeActionMenu,
     emptyRow,
     loadingRow,
     errorRow,
@@ -206,20 +207,6 @@ document.addEventListener("DOMContentLoaded", () => {
     codeSessionId = null;
   });
 
-  const codeButton = (entry) => {
-    const button = el("button", {
-      type: "button",
-      text: "Show code",
-      title: "Show the attendance code for students",
-    });
-
-    button.addEventListener("click", () =>
-      withBusy(button, () => openCode(entry)),
-    );
-
-    return button;
-  };
-
   // ---------- Schedule ----------
   const detailLines = (entry) => {
     const lines = [];
@@ -243,20 +230,6 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     return lines;
-  };
-
-  const rosterButton = (entry) => {
-    const button = el("button", {
-      type: "button",
-      text: "Roster",
-      title: "See who has checked in",
-    });
-
-    button.addEventListener("click", () =>
-      withBusy(button, () => openRoster(entry)),
-    );
-
-    return button;
   };
 
   const renderSchedule = () => {
@@ -309,11 +282,22 @@ document.addEventListener("DOMContentLoaded", () => {
       // days get theirs when the day comes
       const rosterCell = entry.id
         ? makeCell(
-            el(
-              "span",
-              {},
-              rosterButton(entry),
-              entry.status === "active" ? codeButton(entry) : null,
+            makeActionMenu(
+              [
+                {
+                  label: "Roster",
+                  title: "See who has checked in",
+                  onClick: () => openRoster(entry),
+                },
+                entry.status === "active"
+                  ? {
+                      label: "Show code",
+                      title: "Show the attendance code for students",
+                      onClick: () => openCode(entry),
+                    }
+                  : null,
+              ].filter(Boolean),
+              { label: "Actions for this class" },
             ),
           )
         : makeCell(

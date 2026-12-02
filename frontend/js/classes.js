@@ -13,6 +13,7 @@ document.addEventListener("DOMContentLoaded", () => {
     el,
     showPanel,
     makeCell,
+    makeActionMenu,
     emptyRow,
     loadingRow,
     getClasses,
@@ -42,14 +43,6 @@ document.addEventListener("DOMContentLoaded", () => {
   const countBy = (items, classId) =>
     items.filter((item) => idOf(item.class) === classId).length;
 
-  const actionButton = (label, onClick) => {
-    const button = el("button", { type: "button", text: label });
-
-    button.addEventListener("click", () => withBusy(button, onClick));
-
-    return button;
-  };
-
   const render = ({ classes, students, timetables }) => {
     tableBody.replaceChildren();
 
@@ -58,8 +51,13 @@ document.addEventListener("DOMContentLoaded", () => {
       const actions = makeCell("");
 
       actions.append(
-        actionButton("Rename", async () => openRename(item)),
-        actionButton("Delete", () => removeClass(item)),
+        makeActionMenu(
+          [
+            { label: "Rename", onClick: async () => openRename(item) },
+            { label: "Delete", onClick: () => removeClass(item), danger: true },
+          ],
+          { label: `Actions for ${item.name}` },
+        ),
       );
 
       row.append(

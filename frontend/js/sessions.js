@@ -15,6 +15,7 @@ document.addEventListener("DOMContentLoaded", () => {
     el,
     showPanel,
     makeCell,
+    makeActionMenu,
     emptyRow,
     loadingRow,
     errorRow,
@@ -269,20 +270,6 @@ document.addEventListener("DOMContentLoaded", () => {
     codeSessionId = null;
   });
 
-  const codeButton = (entry) => {
-    const button = el("button", {
-      type: "button",
-      text: "Show code",
-      title: "Show the attendance code for students",
-    });
-
-    button.addEventListener("click", () =>
-      withBusy(button, () => openCode(entry)),
-    );
-
-    return button;
-  };
-
   // ---------- Table ----------
   const detailLines = (entry) => {
     const lines = [];
@@ -308,25 +295,18 @@ document.addEventListener("DOMContentLoaded", () => {
     return lines;
   };
 
-  const actionButton = (action, entry) => {
-    const button = el("button", {
-      type: "button",
-      text: ACTIONS[action].label,
-      className: ACTIONS[action].danger ? "btn-danger-outline" : undefined,
-    });
-
-    button.addEventListener("click", () =>
-      withBusy(button, async () => {
-        if (ACTIONS[action].ask) {
-          await runDirect(action, entry);
-        } else {
-          openDialog(action, entry);
-        }
-      }),
-    );
-
-    return button;
-  };
+  // One menu item per action; the menu wraps each click in withBusy
+  const actionItem = (action, entry) => ({
+    label: ACTIONS[action].label,
+    danger: Boolean(ACTIONS[action].danger),
+    onClick: async () => {
+      if (ACTIONS[action].ask) {
+        await runDirect(action, entry);
+      } else {
+        openDialog(action, entry);
+      }
+    },
+  });
 
   const renderRows = () => {
     tableBody.replaceChildren();
@@ -379,13 +359,26 @@ document.addEventListener("DOMContentLoaded", () => {
 
       const actionsCell = makeCell("");
 
+      const items = [];
+
       if (entry.id && entry.status === "active") {
-        actionsCell.appendChild(codeButton(entry));
+        items.push({
+          label: "Show code",
+          title: "Show the attendance code for students",
+          onClick: () => openCode(entry),
+        });
       }
 
-      entry.actions.forEach((action) =>
-        actionsCell.appendChild(actionButton(action, entry)),
-      );
+      entry.actions.forEach((action) => items.push(actionItem(action, entry)));
+
+      // a row with no actions keeps an empty cell, as before
+      if (items.length) {
+        actionsCell.appendChild(
+          makeActionMenu(items, {
+            label: `Actions for ${entry.course || "this session"}`,
+          }),
+        );
+      }
 
       row.append(
         dateCell,

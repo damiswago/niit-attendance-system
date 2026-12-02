@@ -300,6 +300,198 @@
   };
 
   // Table cell. Status-like words (Active, Late, Valid...) become colored badges.
+  // ---------- Row action menu (three-dot) ----------
+  // makeActionMenu([{ label, onClick, danger, disabled, title }], { label })
+  // returns an element to place in a table cell. The panel is position:fixed so
+  // scrolling table panels (overflow:auto) cannot clip it. Mouse, touch and
+  // keyboard: Enter/Space/ArrowDown opens, Arrow keys/Home/End move, Escape
+  // closes and returns focus, Tab or an outside tap closes.
+  let openMenu = null;
+
+  const closeActionMenu = (returnFocus = false) => {
+    if (!openMenu) {
+      return;
+    }
+
+    const { trigger, panel } = openMenu;
+
+    openMenu = null;
+    panel.hidden = true;
+    trigger.setAttribute("aria-expanded", "false");
+
+    if (returnFocus) {
+      trigger.focus();
+    }
+  };
+
+  const placeActionMenu = (trigger, panel) => {
+    const gap = 6;
+    const margin = 8;
+    const rect = trigger.getBoundingClientRect();
+
+    panel.style.left = "0px";
+    panel.style.top = "0px";
+
+    const { width, height } = panel.getBoundingClientRect();
+    const spaceBelow = window.innerHeight - rect.bottom - margin;
+    const top =
+      spaceBelow >= height + gap || rect.top < height + gap + margin
+        ? rect.bottom + gap
+        : rect.top - height - gap;
+    const left = Math.min(
+      Math.max(margin, rect.right - width),
+      window.innerWidth - width - margin,
+    );
+
+    panel.style.top = `${Math.max(margin, top)}px`;
+    panel.style.left = `${Math.max(margin, left)}px`;
+  };
+
+  const makeActionMenu = (items, { label = "Actions" } = {}) => {
+    const NS = "http://www.w3.org/2000/svg";
+    const icon = document.createElementNS(NS, "svg");
+
+    icon.setAttribute("viewBox", "0 0 20 20");
+    icon.setAttribute("width", "18");
+    icon.setAttribute("height", "18");
+    icon.setAttribute("aria-hidden", "true");
+    icon.setAttribute("fill", "currentColor");
+    [4, 10, 16].forEach((cy) => {
+      const dot = document.createElementNS(NS, "circle");
+
+      dot.setAttribute("cx", "10");
+      dot.setAttribute("cy", String(cy));
+      dot.setAttribute("r", "1.7");
+      icon.appendChild(dot);
+    });
+
+    const trigger = el("button", {
+      type: "button",
+      className: "row-menu-trigger",
+      "aria-label": label,
+      "aria-haspopup": "menu",
+      "aria-expanded": "false",
+    });
+
+    trigger.appendChild(icon);
+
+    const panel = el("div", {
+      className: "row-menu-panel",
+      role: "menu",
+      hidden: true,
+    });
+
+    const buttons = items.map((item) => {
+      const button = el("button", {
+        type: "button",
+        className: `menu-item${item.danger ? " danger" : ""}`,
+        role: "menuitem",
+        text: item.label,
+        title: item.title || "",
+        tabIndex: -1,
+      });
+
+      if (item.disabled) {
+        button.setAttribute("aria-disabled", "true");
+      }
+
+      button.addEventListener("click", () => {
+        if (item.disabled) {
+          return;
+        }
+
+        closeActionMenu(true);
+        withBusy(trigger, async () => item.onClick());
+      });
+
+      panel.appendChild(button);
+
+      return button;
+    });
+
+    const focusItem = (index) => {
+      if (buttons.length) {
+        buttons[(index + buttons.length) % buttons.length].focus({
+          preventScroll: true,
+        });
+      }
+    };
+
+    const open = (focusFirst) => {
+      closeActionMenu();
+      panel.hidden = false;
+      placeActionMenu(trigger, panel);
+      trigger.setAttribute("aria-expanded", "true");
+      openMenu = { trigger, panel };
+
+      if (focusFirst) {
+        focusItem(0);
+      }
+    };
+
+    trigger.addEventListener("click", (event) => {
+      event.stopPropagation();
+
+      if (openMenu && openMenu.trigger === trigger) {
+        closeActionMenu();
+      } else {
+        // a mouse or touch tap opens without moving focus into the menu;
+        // keyboard users get there with ArrowDown
+        open(event.detail === 0);
+      }
+    });
+
+    trigger.addEventListener("keydown", (event) => {
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        open(true);
+      }
+    });
+
+    panel.addEventListener("keydown", (event) => {
+      const index = buttons.indexOf(document.activeElement);
+
+      if (event.key === "ArrowDown") {
+        event.preventDefault();
+        focusItem(index + 1);
+      } else if (event.key === "ArrowUp") {
+        event.preventDefault();
+        focusItem(index - 1);
+      } else if (event.key === "Home") {
+        event.preventDefault();
+        focusItem(0);
+      } else if (event.key === "End") {
+        event.preventDefault();
+        focusItem(buttons.length - 1);
+      } else if (event.key === "Escape") {
+        event.preventDefault();
+        closeActionMenu(true);
+      } else if (event.key === "Tab") {
+        closeActionMenu();
+      }
+    });
+
+    return el("div", { className: "row-menu" }, trigger, panel);
+  };
+
+  document.addEventListener("pointerdown", (event) => {
+    if (openMenu && !openMenu.trigger.parentNode.contains(event.target)) {
+      closeActionMenu();
+    }
+  });
+  window.addEventListener("resize", () => closeActionMenu());
+  // a scroll anywhere (except inside the menu) would leave a fixed panel
+  // floating away from its row
+  document.addEventListener(
+    "scroll",
+    (event) => {
+      if (openMenu && !openMenu.panel.contains(event.target)) {
+        closeActionMenu();
+      }
+    },
+    true,
+  );
+
   const BADGE_TONES = {
     active: "success",
     present: "success",
@@ -566,6 +758,58 @@
       .forEach((th) => th.setAttribute("scope", "col"));
   });
 
+  // ---------- Table cell labels (for the stacked mobile layout) ----------
+  // Copies each column's header text onto its cells as data-label, so CSS can
+  // show "Name: ..." beside every value when a table becomes a list of cards.
+  // Rows are redrawn by the page scripts, so each table body is watched.
+  const labelTable = (table) => {
+    const heads = Array.from(table.querySelectorAll("thead th")).map((th) =>
+      th.textContent.trim(),
+    );
+
+    table.querySelectorAll("tbody tr").forEach((row) => {
+      let column = 0;
+
+      Array.from(row.children).forEach((cell) => {
+        const span = cell.colSpan || 1;
+
+        // loading / empty / error rows span the whole table: no label
+        if (span === 1 && heads[column]) {
+          cell.setAttribute("data-label", heads[column]);
+        }
+
+        cell.classList.toggle("cell-actions", Boolean(cell.querySelector(".row-menu")));
+        column += span;
+      });
+    });
+  };
+
+  document.addEventListener("DOMContentLoaded", () => {
+    document.querySelectorAll("table").forEach((table) => {
+      const body = table.tBodies[0];
+
+      if (!body) {
+        return;
+      }
+
+      let queued = false;
+
+      new MutationObserver(() => {
+        if (queued) {
+          return;
+        }
+
+        queued = true;
+        requestAnimationFrame(() => {
+          queued = false;
+          labelTable(table);
+        });
+      }).observe(body, { childList: true });
+
+      labelTable(table);
+    });
+  });
+
   window.NIIT = {
     API_BASE,
     api,
@@ -577,6 +821,7 @@
     fillSelect,
     showPanel,
     makeCell,
+    makeActionMenu,
     getUser,
     formatDate,
     formatDateTime,

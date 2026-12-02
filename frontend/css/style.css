@@ -21,6 +21,21 @@
 
     --r-sm: 6px;
     --r-md: 10px;
+    --r-lg: 14px;
+
+    /* spacing scale (new pieces should use these) */
+    --sp-1: 4px;
+    --sp-2: 8px;
+    --sp-3: 12px;
+    --sp-4: 16px;
+    --sp-5: 24px;
+    --sp-6: 32px;
+
+    /* motion */
+    --ease: cubic-bezier(0.22, 1, 0.36, 1);
+    --dur-fast: 0.15s;
+    --dur: 0.22s;
+    --shadow-pop: 0 10px 30px rgba(6, 26, 74, 0.16);
     --shadow: 0 1px 2px rgba(6, 26, 74, 0.05), 0 8px 24px rgba(6, 26, 74, 0.05);
     --font: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
 }
@@ -29,6 +44,15 @@
     box-sizing: border-box;
     margin: 0;
     padding: 0;
+}
+
+html {
+    -webkit-text-size-adjust: 100%;
+}
+
+img,
+svg {
+    max-width: 100%;
 }
 
 body {
@@ -128,7 +152,7 @@ button {
     border: 1.5px solid var(--logo-blue);
     border-radius: var(--r-sm);
     padding: 10px 18px;
-    transition: background 0.15s, border-color 0.15s;
+    transition: background var(--dur-fast), border-color var(--dur-fast), color var(--dur-fast), box-shadow var(--dur-fast), transform var(--dur-fast), opacity var(--dur-fast);
 }
 
 button:hover {
@@ -456,7 +480,7 @@ p.success {
     padding: 28px;
     background: var(--surface);
     border: 1px solid var(--line);
-    border-radius: 14px;
+    border-radius: var(--r-lg);
     box-shadow: var(--shadow);
     overflow-x: auto;
     scrollbar-width: thin;
@@ -663,7 +687,7 @@ p.success {
     color: var(--muted);
     background: var(--surface);
     border: 1px dashed #b7c4dd;
-    border-radius: 14px;
+    border-radius: var(--r-lg);
 }
 
 /* ---------- Tables ---------- */
@@ -928,9 +952,14 @@ td .badge-role {
 }
 
 @media (prefers-reduced-motion: reduce) {
-    * {
+
+    *,
+    *::before,
+    *::after,
+    ::backdrop {
         transition: none !important;
         animation: none !important;
+        scroll-behavior: auto !important;
     }
 }
 
@@ -971,7 +1000,7 @@ td .badge-role {
     padding: 28px;
     background: var(--surface);
     border: 1px solid var(--line);
-    border-radius: 14px;
+    border-radius: var(--r-lg);
     box-shadow: var(--shadow);
     animation: panel-in 0.22s ease-out;
 }
@@ -1068,7 +1097,7 @@ button:disabled:hover {
     padding: 28px;
     background: var(--surface);
     border: 1px solid var(--line);
-    border-radius: 14px;
+    border-radius: var(--r-lg);
     box-shadow: var(--shadow);
     overflow-x: auto;
     animation: panel-in 0.22s ease-out;
@@ -1129,7 +1158,7 @@ td select.unassigned {
     padding: 20px;
     background: var(--surface);
     border: 1px solid var(--line);
-    border-radius: 14px;
+    border-radius: var(--r-lg);
     box-shadow: var(--shadow);
     overflow-x: auto;
     animation: panel-in 0.22s ease-out;
@@ -1139,6 +1168,7 @@ td select.unassigned {
     margin: -6px 0 16px;
     color: var(--muted);
     font-size: 0.9rem;
+    line-height: 1.5;
 }
 
 .sessions-table {
@@ -1316,7 +1346,7 @@ dialog#sessionDialog::backdrop {
     padding: 20px;
     background: var(--surface);
     border: 1px solid var(--line);
-    border-radius: 14px;
+    border-radius: var(--r-lg);
     box-shadow: var(--shadow);
     overflow-x: auto;
     animation: panel-in 0.22s ease-out;
@@ -1405,7 +1435,7 @@ dialog#rosterDialog::backdrop {
     padding: 20px;
     background: var(--surface);
     border: 1px solid var(--line);
-    border-radius: 14px;
+    border-radius: var(--r-lg);
     box-shadow: var(--shadow);
     overflow-x: auto;
     animation: panel-in 0.22s ease-out;
@@ -1429,7 +1459,7 @@ dialog#rosterDialog::backdrop {
     padding: 20px;
     background: var(--surface);
     border: 1px solid var(--line);
-    border-radius: 14px;
+    border-radius: var(--r-lg);
     box-shadow: var(--shadow);
 }
 
@@ -2069,4 +2099,505 @@ dialog.form-dialog input[inputmode="numeric"] {
 
 dialog.form-dialog button {
     margin-right: 8px;
+}
+
+
+/* ======================= Phase 10: responsive foundation ======================= */
+/* Extra breakpoints below the existing 860px one. Panels, top bar, tabs, filters
+   and dialogs only; table presentation comes in a later step. */
+
+/* Large mobile and below */
+@media (max-width: 600px) {
+    h1 {
+        font-size: 1.4rem;
+    }
+
+    #adminDashboard>h2,
+    #studentDashboard>h2 {
+        font-size: 1.4rem;
+    }
+
+    /* tab strip: smaller buttons so 7 tabs take fewer rows */
+    .admin-actions button {
+        padding: 8px 12px;
+        font-size: 0.85rem;
+    }
+
+    .panel-head {
+        gap: var(--sp-3);
+    }
+}
+
+/* Standard mobile and below */
+@media (max-width: 480px) {
+    .content {
+        padding: var(--sp-4) 12px;
+    }
+
+    .topbar {
+        gap: var(--sp-3);
+        padding: 10px 12px;
+    }
+
+    .topbar-logo {
+        height: 26px;
+    }
+
+    .topbar-user {
+        gap: var(--sp-2);
+    }
+
+    /* long names/emails must not push the buttons off screen */
+    #welcomeMessage {
+        flex: 1 1 100%;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    #changePasswordButton,
+    #logoutButton {
+        padding: 7px 12px;
+        font-size: 0.85rem;
+    }
+
+    #usersContainer,
+    #createUserContainer,
+    #timetableContainer,
+    #attendanceContainer,
+    #studentAttendanceContainer,
+    #classesContainer,
+    #sessionsContainer,
+    #summaryContainer,
+    #instructorScheduleContainer,
+    #instructorTimetablesContainer,
+    #instructorReportContainer,
+    #instructorSummaryContainer,
+    #studentCourseSummary {
+        padding: 12px;
+        border-radius: var(--r-md);
+    }
+
+    /* filter fields take a full row each instead of squeezing */
+    .filter-field {
+        flex: 1 1 100%;
+    }
+
+    .filters {
+        padding: var(--sp-3);
+    }
+
+    .inline-form .form-group {
+        flex-basis: 100%;
+    }
+
+    .inline-form>button[type="submit"] {
+        width: 100%;
+    }
+
+    .field-pair {
+        grid-template-columns: 1fr;
+    }
+
+    .login-card {
+        width: calc(100% - 32px);
+        padding: 32px 0;
+    }
+
+    #resetPasswordPage {
+        padding: 24px 20px;
+        margin: 4vh auto;
+    }
+
+    dialog,
+    dialog.form-dialog,
+    dialog#sessionDialog,
+    dialog#rosterDialog,
+    dialog#passwordDialog,
+    dialog#studentDetailDialog {
+        width: calc(100vw - 24px);
+        padding: 18px;
+    }
+
+    .dialog-actions {
+        flex-wrap: wrap;
+    }
+
+    .dialog-actions button {
+        flex: 1 1 auto;
+    }
+}
+
+/* Small mobile (320-375px) */
+@media (max-width: 375px) {
+    .stat-row {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: var(--sp-3);
+    }
+
+    .stat {
+        padding: 12px 14px;
+    }
+
+    .toast {
+        left: 12px;
+        right: 12px;
+    }
+}
+
+/* Desktop: keep line lengths and cards from stretching too far */
+@media (min-width: 1440px) {
+    .content {
+        padding-top: 40px;
+    }
+}
+
+/* ======================= Phase 11: row action menu (three-dot) ======================= */
+/* Selectors are doubled/nested on purpose: they must beat the older
+   "td button" and ".sessions-table td:last-child button" rules. */
+.row-menu {
+    position: relative;
+    display: inline-block;
+}
+
+.row-menu.row-menu>.row-menu-trigger {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    color: var(--muted);
+    background: transparent;
+    border: 1.5px solid transparent;
+    border-radius: var(--r-sm);
+}
+
+.row-menu.row-menu>.row-menu-trigger:hover,
+.row-menu.row-menu>.row-menu-trigger[aria-expanded="true"] {
+    color: var(--logo-blue);
+    background: #eaf1fc;
+    border-color: transparent;
+}
+
+.row-menu.row-menu>.row-menu-trigger:active {
+    background: #dbe8fc;
+}
+
+.row-menu.row-menu>.row-menu-trigger:disabled {
+    opacity: 0.55;
+}
+
+.row-menu .row-menu-panel {
+    position: fixed;
+    z-index: 950;
+    min-width: 170px;
+    max-width: calc(100vw - 16px);
+    padding: 6px;
+    text-align: left;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--r-md);
+    box-shadow: var(--shadow-pop);
+    animation: menu-in var(--dur-fast) var(--ease);
+}
+
+@keyframes menu-in {
+    from {
+        opacity: 0;
+        transform: translateY(-4px);
+    }
+
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+.row-menu .row-menu-panel .menu-item {
+    display: block;
+    width: 100%;
+    margin: 0;
+    padding: 9px 12px;
+    font-size: 0.9rem;
+    font-weight: 600;
+    text-align: left;
+    white-space: nowrap;
+    color: var(--ink);
+    background: transparent;
+    border: 0;
+    border-radius: var(--r-sm);
+}
+
+.row-menu .row-menu-panel .menu-item:hover,
+.row-menu .row-menu-panel .menu-item:focus-visible {
+    color: var(--logo-blue);
+    background: #eaf1fc;
+}
+
+.row-menu .row-menu-panel .menu-item:focus-visible {
+    outline: 2px solid var(--electric);
+    outline-offset: -2px;
+}
+
+.row-menu .row-menu-panel .menu-item:active {
+    background: #dbe8fc;
+    transform: none;
+}
+
+.row-menu .row-menu-panel .menu-item.danger {
+    color: var(--bad);
+}
+
+.row-menu .row-menu-panel .menu-item.danger:hover,
+.row-menu .row-menu-panel .menu-item.danger:focus-visible {
+    color: var(--bad);
+    background: var(--bad-bg);
+}
+
+.row-menu .row-menu-panel .menu-item[aria-disabled="true"] {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.row-menu .row-menu-panel .menu-item[aria-disabled="true"]:hover {
+    color: var(--ink);
+    background: transparent;
+}
+
+/* fingers need bigger targets */
+@media (pointer: coarse) {
+    .row-menu.row-menu>.row-menu-trigger {
+        width: 44px;
+        height: 44px;
+    }
+
+    .row-menu .row-menu-panel .menu-item {
+        min-height: 44px;
+        padding: 12px 14px;
+    }
+}
+
+/* ======================= Phase 12: mobile tables ======================= */
+/* Small tables become a list of cards below 640px. Each cell shows its column
+   name (data-label, set by common.js). The wide report tables are not stacked:
+   they keep scrolling sideways, with a soft edge shadow as a hint. */
+@media (max-width: 640px) {
+    :is(#usersContainer, #classesContainer, #timetableContainer, #sessionsContainer, #instructorScheduleContainer, #instructorTimetablesContainer) table {
+        display: block;
+        min-width: 0;
+    }
+
+    /* keep the header for screen readers, hide it visually */
+    :is(#usersContainer, #classesContainer, #timetableContainer, #sessionsContainer, #instructorScheduleContainer, #instructorTimetablesContainer) thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        white-space: nowrap;
+    }
+
+    :is(#usersContainer, #classesContainer, #timetableContainer, #sessionsContainer, #instructorScheduleContainer, #instructorTimetablesContainer) tbody {
+        display: block;
+    }
+
+    :is(#usersContainer, #classesContainer, #timetableContainer, #sessionsContainer, #instructorScheduleContainer, #instructorTimetablesContainer) tr {
+        display: block;
+        margin-bottom: var(--sp-3);
+        padding: 4px 14px;
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: var(--r-md);
+    }
+
+    :is(#usersContainer, #classesContainer, #timetableContainer, #sessionsContainer, #instructorScheduleContainer, #instructorTimetablesContainer) td {
+        display: grid;
+        grid-template-columns: minmax(84px, 34%) minmax(0, 1fr);
+        gap: var(--sp-3);
+        align-items: center;
+        min-width: 0;
+        padding: 9px 0;
+        text-align: left;
+        border-bottom: 1px solid var(--line);
+    }
+
+    :is(#usersContainer, #classesContainer, #timetableContainer, #sessionsContainer, #instructorScheduleContainer, #instructorTimetablesContainer) td:last-child {
+        border-bottom: 0;
+    }
+
+    :is(#usersContainer, #classesContainer, #timetableContainer, #sessionsContainer, #instructorScheduleContainer, #instructorTimetablesContainer) td::before {
+        content: attr(data-label);
+        font-size: 0.72rem;
+        font-weight: 700;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+        color: var(--logo-blue);
+    }
+
+    /* the menu sits alone at the end of the card */
+    :is(#usersContainer, #classesContainer, #timetableContainer, #sessionsContainer, #instructorScheduleContainer, #instructorTimetablesContainer) td.cell-actions {
+        display: flex;
+        justify-content: flex-end;
+        padding: 6px 0 2px;
+    }
+
+    :is(#usersContainer, #classesContainer, #timetableContainer, #sessionsContainer, #instructorScheduleContainer, #instructorTimetablesContainer) td.cell-actions::before {
+        display: none;
+    }
+
+    /* loading / empty / error messages: plain centred text */
+    :is(#usersContainer, #classesContainer, #timetableContainer, #sessionsContainer, #instructorScheduleContainer, #instructorTimetablesContainer) td:not([data-label]) {
+        display: block;
+        padding: 24px 0;
+        text-align: center;
+    }
+
+    :is(#usersContainer, #classesContainer, #timetableContainer, #sessionsContainer, #instructorScheduleContainer, #instructorTimetablesContainer) td:not([data-label])::before {
+        display: none;
+    }
+
+    :is(#usersContainer, #classesContainer, #timetableContainer, #sessionsContainer, #instructorScheduleContainer, #instructorTimetablesContainer) td select {
+        max-width: none;
+    }
+
+    :is(#sessionsContainer, #instructorScheduleContainer) td.details {
+        min-width: 0;
+    }
+}
+
+/* Scroll hint for the tables that keep scrolling: a shadow shows on the side
+   that has more content */
+@media (max-width: 860px) {
+    :is(#attendanceContainer, #studentAttendanceContainer, #summaryContainer, #instructorSummaryContainer, #instructorReportContainer, #studentCourseSummary) {
+        background:
+            linear-gradient(to right, var(--surface) 30%, rgba(255, 255, 255, 0)) left / 40px 100% local no-repeat,
+            linear-gradient(to left, var(--surface) 30%, rgba(255, 255, 255, 0)) right / 40px 100% local no-repeat,
+            linear-gradient(to right, rgba(6, 26, 74, 0.14), rgba(6, 26, 74, 0)) left / 14px 100% scroll no-repeat,
+            linear-gradient(to left, rgba(6, 26, 74, 0.14), rgba(6, 26, 74, 0)) right / 14px 100% scroll no-repeat,
+            var(--surface);
+    }
+}
+
+/* ======================= Phase 13: dashboard refinements ======================= */
+
+/* Notifications panel on small screens: hang it under the top bar instead of at
+   a fixed 70px, which could cover the bell once the top bar wraps to 2-3 rows */
+@media (max-width: 860px) {
+    .topbar {
+        position: relative;
+    }
+
+    .notifications-panel {
+        position: absolute;
+        top: calc(100% + 8px);
+        left: 12px;
+        right: 12px;
+        width: auto;
+    }
+}
+
+/* Section tabs on phones: an even grid instead of a ragged wrapped row */
+@media (max-width: 600px) {
+    .admin-actions {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
+        gap: 4px;
+        width: 100%;
+    }
+
+    .admin-actions button {
+        width: 100%;
+        text-align: center;
+    }
+}
+
+/* Student dashboard: check-in / check-out are the main actions on a phone */
+@media (max-width: 600px) {
+    .session-actions {
+        flex-wrap: nowrap;
+    }
+
+    .session-actions button {
+        min-height: 46px;
+    }
+
+    .session-title {
+        font-size: 1.1rem;
+    }
+}
+
+/* Tab strip: clearer pressed and keyboard states */
+.admin-actions button:active {
+    transform: none;
+    background: #dbe8fc;
+}
+
+.admin-actions button.active:active {
+    background: var(--logo-blue);
+}
+
+/* Panels: a little more air between the title row and the content */
+.panel-head {
+    margin-bottom: var(--sp-4);
+}
+
+
+/* ======================= Phase 14: motion ======================= */
+/* Short, subtle and purposeful. The prefers-reduced-motion rule near the top of
+   this file switches all of it off. Closing is instant: <dialog> closes
+   immediately and animating that needs JS, which isn't worth the risk. */
+
+@keyframes dialog-in {
+    from {
+        opacity: 0;
+        transform: translateY(8px) scale(0.98);
+    }
+
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+@keyframes backdrop-in {
+    from {
+        opacity: 0;
+    }
+
+    to {
+        opacity: 1;
+    }
+}
+
+dialog[open] {
+    animation: dialog-in var(--dur) var(--ease);
+}
+
+dialog[open]::backdrop {
+    animation: backdrop-in var(--dur) ease-out;
+}
+
+/* dropdowns that appear when they gain content or lose [hidden] */
+.suggestions,
+.notifications-panel {
+    animation: menu-in var(--dur-fast) var(--ease);
+}
+
+/* row hover and loading states */
+td {
+    transition: background-color var(--dur-fast);
+}
+
+@keyframes pulse-soft {
+    50% {
+        opacity: 0.55;
+    }
+}
+
+tr.loading td {
+    animation: pulse-soft 1.4s ease-in-out infinite;
 }

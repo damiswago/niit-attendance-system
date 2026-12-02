@@ -15,6 +15,7 @@ document.addEventListener("DOMContentLoaded", () => {
     el,
     showPanel,
     makeCell,
+    makeActionMenu,
     emptyRow,
     loadingRow,
     errorRow,
@@ -132,14 +133,6 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 
   // ---------- Render ----------
-  const makeButton = (label, onClick, { disabled = false, title = "" } = {}) => {
-    const button = el("button", { type: "button", text: label, disabled, title });
-
-    button.addEventListener("click", () => withBusy(button, onClick));
-
-    return button;
-  };
-
   // Students get a dropdown that saves as soon as it changes
   const classCell = (user) => {
     if (user.role !== "student") {
@@ -181,18 +174,26 @@ document.addEventListener("DOMContentLoaded", () => {
       const actionsCell = makeCell("");
 
       actionsCell.append(
-        makeButton("Edit", async () => openEdit(user)),
-        makeButton("Set password", async () => openPassword(user), {
-          disabled: isSelf,
-          title: isSelf ? "Use Change password in the top bar for your own account" : "",
-        }),
-        makeButton(
-          user.status === "active" ? "Deactivate" : "Activate",
-          () => toggleStatus(user),
-          {
-            disabled: isSelf,
-            title: isSelf ? "You can't deactivate your own account" : "",
-          },
+        makeActionMenu(
+          [
+            { label: "Edit", onClick: async () => openEdit(user) },
+            {
+              label: "Set password",
+              onClick: async () => openPassword(user),
+              disabled: isSelf,
+              title: isSelf
+                ? "Use Change password in the top bar for your own account"
+                : "",
+            },
+            {
+              label: user.status === "active" ? "Deactivate" : "Activate",
+              onClick: () => toggleStatus(user),
+              disabled: isSelf,
+              danger: user.status === "active",
+              title: isSelf ? "You can't deactivate your own account" : "",
+            },
+          ],
+          { label: `Actions for ${user.name}` },
         ),
       );
 

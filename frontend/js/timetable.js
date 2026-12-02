@@ -12,6 +12,7 @@ document.addEventListener("DOMContentLoaded", () => {
     createAutocomplete,
     showPanel,
     makeCell,
+    makeActionMenu,
     emptyRow,
     loadingRow,
     errorRow,
@@ -153,16 +154,6 @@ document.addEventListener("DOMContentLoaded", () => {
     return { data };
   };
 
-  const makeButton = (label, onClick) => {
-    const button = document.createElement("button");
-
-    button.type = "button";
-    button.textContent = label;
-    button.addEventListener("click", () => withBusy(button, onClick));
-
-    return button;
-  };
-
   // ---------- Data ----------
   const loadTimetables = async () => {
     tableBody.replaceChildren(loadingRow(8));
@@ -225,11 +216,18 @@ document.addEventListener("DOMContentLoaded", () => {
       const actionsCell = makeCell("");
 
       actionsCell.appendChild(
-        makeButton(timetable.isActive ? "Deactivate" : "Activate", () =>
-          toggleActive(timetable),
+        makeActionMenu(
+          [
+            { label: "Edit", onClick: () => startEdit(timetable) },
+            {
+              label: timetable.isActive ? "Deactivate" : "Activate",
+              onClick: () => toggleActive(timetable),
+              danger: timetable.isActive,
+            },
+          ],
+          { label: `Actions for ${timetable.course}` },
         ),
       );
-      actionsCell.appendChild(makeButton("Edit", () => startEdit(timetable)));
 
       row.appendChild(makeCell(timetable.course));
       row.appendChild(
