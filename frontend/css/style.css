@@ -365,6 +365,7 @@ p.success {
     display: flex;
     align-items: center;
     gap: 16px;
+    position: relative;
     padding: 12px 32px;
     background: var(--navy);
     color: #fff;
@@ -381,19 +382,8 @@ p.success {
     align-items: center;
     gap: 10px;
     margin-left: auto;
+    min-width: 0;
     font-weight: 600;
-}
-
-#logoutButton {
-    background: transparent;
-    border-color: rgba(255, 255, 255, 0.4);
-    padding: 7px 14px;
-}
-
-#logoutButton:hover {
-    background: #fff;
-    border-color: #fff;
-    color: var(--navy);
 }
 
 .content {
@@ -931,7 +921,6 @@ td .badge-role {
 
     .topbar {
         padding: 12px 16px;
-        flex-wrap: wrap;
     }
 
     #usersContainer,
@@ -1486,19 +1475,6 @@ tr.error-row td {
     background: var(--bad-bg);
 }
 
-/* top bar: change password sits beside log out */
-#changePasswordButton {
-    background: transparent;
-    border-color: rgba(255, 255, 255, 0.4);
-    padding: 7px 14px;
-}
-
-#changePasswordButton:hover {
-    background: #fff;
-    border-color: #fff;
-    color: var(--navy);
-}
-
 dialog#passwordDialog {
     width: min(420px, calc(100vw - 32px));
     padding: 28px;
@@ -1564,12 +1540,6 @@ main:focus {
     #instructorSummaryContainer,
     #studentCourseSummary {
         padding: 16px;
-    }
-
-    .topbar-user {
-        width: 100%;
-        margin-left: 0;
-        flex-wrap: wrap;
     }
 
     dialog#passwordDialog {
@@ -1646,50 +1616,23 @@ td button.link-button:hover {
     text-decoration: none;
 }
 
-.notifications {
-    position: relative;
-}
-
-.icon-button {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 38px;
-    height: 38px;
-    padding: 0;
-    color: #fff;
-    background: transparent;
-    border-color: rgba(255, 255, 255, 0.4);
-    border-radius: 50%;
-}
-
-.icon-button:hover {
-    color: var(--navy);
-    background: #fff;
-    border-color: #fff;
-}
-
 .notification-count {
-    position: absolute;
-    top: -6px;
-    right: -6px;
     min-width: 20px;
-    padding: 1px 5px;
-    font-size: 0.7rem;
+    margin-left: auto;
+    padding: 1px 6px;
+    font-size: 0.72rem;
     font-weight: 800;
     line-height: 1.5;
     text-align: center;
     color: #fff;
     background: var(--bad);
-    border: 2px solid var(--navy);
     border-radius: 999px;
 }
 
 .notifications-panel {
     position: absolute;
-    right: 0;
-    top: calc(100% + 12px);
+    right: 32px;
+    top: calc(100% + 8px);
     z-index: 900;
     width: min(380px, calc(100vw - 24px));
     max-height: min(520px, 75vh);
@@ -1812,19 +1755,6 @@ dialog#studentDetailDialog::backdrop {
 }
 
 @media (max-width: 860px) {
-
-    /* the panel can't hang off a button in the middle of a wrapped top bar */
-    .notifications {
-        position: static;
-    }
-
-    .notifications-panel {
-        position: fixed;
-        left: 12px;
-        right: 12px;
-        top: 70px;
-        width: auto;
-    }
 
     dialog#studentDetailDialog {
         padding: 20px;
@@ -2145,21 +2075,6 @@ dialog.form-dialog button {
 
     .topbar-user {
         gap: var(--sp-2);
-    }
-
-    /* long names/emails must not push the buttons off screen */
-    #welcomeMessage {
-        flex: 1 1 100%;
-        min-width: 0;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-    }
-
-    #changePasswordButton,
-    #logoutButton {
-        padding: 7px 12px;
-        font-size: 0.85rem;
     }
 
     #usersContainer,
@@ -2484,22 +2399,6 @@ dialog.form-dialog button {
 
 /* ======================= Phase 13: dashboard refinements ======================= */
 
-/* Notifications panel on small screens: hang it under the top bar instead of at
-   a fixed 70px, which could cover the bell once the top bar wraps to 2-3 rows */
-@media (max-width: 860px) {
-    .topbar {
-        position: relative;
-    }
-
-    .notifications-panel {
-        position: absolute;
-        top: calc(100% + 8px);
-        left: 12px;
-        right: 12px;
-        width: auto;
-    }
-}
-
 /* Section tabs on phones: an even grid instead of a ragged wrapped row */
 @media (max-width: 600px) {
     .admin-actions {
@@ -2600,4 +2499,233 @@ td {
 
 tr.loading td {
     animation: pulse-soft 1.4s ease-in-out infinite;
+}
+
+
+/* ======================= Phase 15: header menu ======================= */
+/* Layout: logo left; welcome text, role badge and the menu trigger grouped on
+   the right. Below 600px the welcome text is hidden and only the role badge
+   stays. The three actions live in the dropdown; the notifications panel hangs
+   from the top bar itself, so closing the menu never hides it. */
+
+.topbar-logo {
+    flex-shrink: 0;
+}
+
+#welcomeMessage {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#roleBadge {
+    flex-shrink: 0;
+}
+
+.header-menu {
+    position: relative;
+    flex-shrink: 0;
+}
+
+.menu-trigger {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    min-height: 0;
+    padding: 0;
+    color: #fff;
+    background: transparent;
+    border: 1.5px solid rgba(255, 255, 255, 0.4);
+    border-radius: var(--r-md);
+}
+
+.menu-trigger:hover,
+.menu-trigger[aria-expanded="true"] {
+    color: #fff;
+    background: rgba(255, 255, 255, 0.16);
+    border-color: rgba(255, 255, 255, 0.7);
+}
+
+.menu-trigger:active {
+    background: rgba(255, 255, 255, 0.26);
+}
+
+.menu-trigger:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 2px;
+}
+
+/* three bars that turn into an X while the menu is open */
+.menu-bars {
+    position: relative;
+    display: block;
+    width: 18px;
+    height: 14px;
+}
+
+.menu-bars span {
+    position: absolute;
+    left: 0;
+    width: 100%;
+    height: 2px;
+    background: currentColor;
+    border-radius: 2px;
+    transition: transform var(--dur) var(--ease), opacity var(--dur-fast);
+}
+
+.menu-bars span:nth-child(1) {
+    top: 0;
+}
+
+.menu-bars span:nth-child(2) {
+    top: 6px;
+}
+
+.menu-bars span:nth-child(3) {
+    top: 12px;
+}
+
+.menu-trigger[aria-expanded="true"] .menu-bars span:nth-child(1) {
+    transform: translateY(6px) rotate(45deg);
+}
+
+.menu-trigger[aria-expanded="true"] .menu-bars span:nth-child(2) {
+    opacity: 0;
+}
+
+.menu-trigger[aria-expanded="true"] .menu-bars span:nth-child(3) {
+    transform: translateY(-6px) rotate(-45deg);
+}
+
+/* unread notifications: a dot on the trigger */
+.menu-trigger.has-unread::after {
+    content: "";
+    position: absolute;
+    top: -5px;
+    right: -5px;
+    width: 12px;
+    height: 12px;
+    background: var(--bad);
+    border: 2px solid var(--navy);
+    border-radius: 50%;
+}
+
+/* dropdown: always rendered, shown with opacity/transform/visibility so it can
+   animate both ways; hidden items are not focusable (visibility: hidden) */
+.header-menu-panel {
+    position: absolute;
+    top: calc(100% + 10px);
+    right: 0;
+    z-index: 950;
+    width: 232px;
+    max-width: calc(100vw - 24px);
+    padding: 6px;
+    color: var(--ink);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--r-md);
+    box-shadow: var(--shadow-pop);
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(-6px);
+    pointer-events: none;
+    transition: opacity var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease), visibility 0s linear var(--dur-fast);
+}
+
+.header-menu-panel.is-open {
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+    pointer-events: auto;
+    transition-delay: 0s;
+}
+
+.header-menu-panel .menu-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    margin: 0;
+    padding: 10px 12px;
+    font-size: 0.92rem;
+    font-weight: 600;
+    text-align: left;
+    color: var(--ink);
+    background: transparent;
+    border: 0;
+    border-radius: var(--r-sm);
+}
+
+.header-menu-panel .menu-item svg {
+    flex-shrink: 0;
+    color: var(--muted);
+    transition: color var(--dur-fast);
+}
+
+.header-menu-panel .menu-item:hover,
+.header-menu-panel .menu-item:focus-visible {
+    color: var(--logo-blue);
+    background: #eaf1fc;
+}
+
+.header-menu-panel .menu-item:hover svg,
+.header-menu-panel .menu-item:focus-visible svg {
+    color: var(--logo-blue);
+}
+
+.header-menu-panel .menu-item:focus-visible {
+    outline: 2px solid var(--electric);
+    outline-offset: -2px;
+}
+
+.header-menu-panel .menu-item:active {
+    background: #dbe8fc;
+    transform: none;
+}
+
+.header-menu-panel .menu-item:disabled {
+    opacity: 0.55;
+}
+
+.header-menu-panel .menu-sep {
+    height: 1px;
+    margin: 6px 4px;
+    background: var(--line);
+}
+
+/* panel width/position follow the top bar's side padding */
+@media (max-width: 860px) {
+    .notifications-panel {
+        left: 12px;
+        right: 12px;
+        width: auto;
+    }
+}
+
+/* Phones: no welcome text, only the role badge next to the menu trigger */
+@media (max-width: 599px) {
+    #welcomeMessage {
+        display: none;
+    }
+}
+
+@media (max-width: 375px) {
+    .topbar-logo {
+        height: 24px;
+    }
+}
+
+@media (pointer: coarse) {
+    .menu-trigger {
+        width: 44px;
+        height: 44px;
+    }
+
+    .header-menu-panel .menu-item {
+        min-height: 46px;
+    }
 }

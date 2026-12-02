@@ -474,6 +474,14 @@
     return el("div", { className: "row-menu" }, trigger, panel);
   };
 
+  // Escape closes the menu even when focus is still on the trigger (a mouse
+  // or tap opens the menu without moving focus into it)
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && openMenu) {
+      closeActionMenu(true);
+    }
+  });
+
   document.addEventListener("pointerdown", (event) => {
     if (openMenu && !openMenu.trigger.parentNode.contains(event.target)) {
       closeActionMenu();

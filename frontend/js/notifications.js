@@ -179,7 +179,9 @@ document.addEventListener("DOMContentLoaded", () => {
     if (open) {
       load(1);
     } else if (restoreFocus) {
-      button.focus();
+      // the bell lives inside the header menu, which is closed by now:
+      // hand focus back to the menu trigger instead
+      (document.getElementById("headerMenuButton") || button).focus();
     }
   };
 
