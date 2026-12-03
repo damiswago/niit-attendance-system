@@ -16,13 +16,14 @@ import attendanceRoutes from "./routes/attendanceRoutes.js";
 import notificationRoutes from "./routes/notificationRoutes.js";
 import reportRoutes from "./routes/reportRoutes.js";
 import classRoutes from "./routes/classRoutes.js";
+import { errorHandler } from "./middleware/errorMiddleware.js";
 
 const app = express();
 app.use(express.json());
 app.use(cookieParser());
 app.use(
   cors({
-    origin: "http://127.0.0.1:5500",
+    origin: process.env.CORS_ORIGIN || "http://127.0.0.1:5500",
     credentials: true,
   }),
 );
@@ -38,6 +39,8 @@ app.use("/api/classes", classRoutes);
 
 app.use(express.static(path.join(import.meta.dirname, "../frontend/html")));
 app.use(express.static(path.join(import.meta.dirname, "../frontend")));
+
+app.use(errorHandler);
 
 const PORT = process.env.PORT || 5000;
 
