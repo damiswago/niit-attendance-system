@@ -1,5 +1,3 @@
-@import url("https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap");
-
 /* ---------- Tokens ---------- */
 :root {
     --logo-blue: #033797;
@@ -195,7 +193,7 @@ form>button[type="submit"] {
 }
 
 /* Message lines: hidden until JS fills them */
-:where(#loginMessage, #createUserMessage, #resetPasswordMessage, #createTimetableMessage) {
+:where(#loginMessage, #createUserMessage, #resetPasswordMessage) {
     margin-top: 14px;
     padding: 10px 12px;
     font-size: 0.9rem;
@@ -395,6 +393,7 @@ p.success {
 .topbar-logo {
     height: 30px;
     width: auto;
+    flex-shrink: 0;
 }
 
 .topbar-user {
@@ -551,10 +550,17 @@ p.success {
     color: #fff;
     background: var(--logo-blue);
     border-color: var(--accent-text);
+    padding: 8px 12px;
 }
 
 #createTimetableButton[aria-expanded="true"] .close-x {
     display: inline-flex;
+    margin: 0;
+    width: 24px;
+    height: 24px;
+    font-size: 1.5rem;
+    background: none;
+    border: 0;
 }
 
 #createTimetableContainer {
@@ -585,7 +591,7 @@ p.success {
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    margin-bottom: 18px;
+    margin-bottom: var(--sp-4);
 }
 
 .panel-head h3 {
@@ -705,6 +711,8 @@ table {
     width: 100%;
     border-collapse: collapse;
     font-size: 0.9rem;
+    table-layout: fixed;
+    min-width: 640px;
 }
 
 
@@ -712,12 +720,12 @@ th {
     text-align: left;
     font-size: 0.72rem;
     font-weight: 700;
-    letter-spacing: 0.05em;
     text-transform: uppercase;
     color: var(--accent-text);
     background: var(--tint);
     padding: 10px 14px;
     white-space: nowrap;
+    letter-spacing: 0.04em;
 }
 
 th:first-child {
@@ -733,6 +741,7 @@ td {
     border-bottom: 1px solid var(--line);
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
+    transition: background-color var(--dur-fast);
 }
 
 td:first-child {
@@ -743,6 +752,7 @@ td:first-child {
 #attendanceContainer,
 #studentAttendanceContainer {
     padding: 20px;
+    min-height: 360px;
 }
 
 .report-table {
@@ -848,22 +858,6 @@ tbody tr:last-child td {
     white-space: nowrap;
 }
 
-/* On a phone three buttons side by side are wider than the bar, so they stack,
-   each the full width of the bar */
-@media (max-width: 600px) {
-    .filter-actions {
-        flex: 1 1 100%;
-        margin-left: 0;
-        grid-auto-flow: row;
-        grid-auto-columns: auto;
-    }
-}
-
-#attendanceContainer,
-#studentAttendanceContainer {
-    min-height: 360px;
-}
-
 
 /* ---------- Badges ---------- */
 .badge {
@@ -909,70 +903,7 @@ td .badge-role {
     display: none;
 }
 
-/* ---------- Small screens ---------- */
-@media (max-width: 860px) {
-    .login-container {
-        display: block;
-    }
-
-    .brand-panel {
-        display: none;
-    }
-
-    .login-card {
-        margin: 0 auto;
-        padding: 48px 0;
-    }
-
-    .login-card .form-logo {
-        display: block;
-    }
-
-    .content {
-        padding: 20px 16px;
-    }
-
-    .toast {
-        top: 12px;
-        right: 16px;
-        left: 16px;
-        max-width: none;
-    }
-
-    .topbar {
-        padding: 12px 16px;
-    }
-
-    #usersContainer,
-    #createUserContainer,
-    #timetableContainer,
-    #attendanceContainer,
-    #studentAttendanceContainer {
-        padding: 16px;
-    }
-
-    #createTimetableContainer {
-        padding: 16px;
-    }
-
-    #createTimetableForm {
-        grid-template-columns: 1fr;
-    }
-}
-
-@media (prefers-reduced-motion: reduce) {
-
-    *,
-    *::before,
-    *::after,
-    ::backdrop {
-        transition: none !important;
-        animation: none !important;
-        scroll-behavior: auto !important;
-    }
-}
-
-/* ---------- Phase 1: student dashboard ---------- */
+/* ---------- Student dashboard ---------- */
 .stat-row {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
@@ -1084,22 +1015,8 @@ button:disabled:hover {
     border-color: var(--line);
 }
 
-@media (max-width: 860px) {
-    #studentSessionContainer {
-        padding: 16px;
-    }
 
-    .session-card {
-        grid-template-columns: 1fr;
-    }
-
-    .session-actions button {
-        flex: 1;
-    }
-}
-
-
-/* ---------- Phase 2: classes + user management ---------- */
+/* ---------- Classes and user management ---------- */
 #classesContainer {
     display: none;
     margin-bottom: 24px;
@@ -1137,10 +1054,12 @@ button:disabled:hover {
 
 /* dropdowns that live inside table cells */
 td select {
-    min-width: 160px;
     padding: 6px 30px 6px 10px;
     font-size: 0.85rem;
     background-position: right 10px center;
+    width: 100%;
+    min-width: 0;
+    max-width: 210px;
 }
 
 td select.unassigned {
@@ -1148,14 +1067,8 @@ td select.unassigned {
     background-color: var(--warn-bg);
 }
 
-@media (max-width: 860px) {
-    #classesContainer {
-        padding: 16px;
-    }
-}
 
-
-/* ---------- Phase 3: sessions panel, dialog, report extras ---------- */
+/* ---------- Sessions panel, dialogs and report extras ---------- */
 /* an author display rule must never defeat the hidden attribute */
 [hidden] {
     display: none !important;
@@ -1185,17 +1098,11 @@ td select.unassigned {
 }
 
 .sessions-table td {
-    vertical-align: top;
+    vertical-align: middle;
 }
 
 .sessions-table td .badge {
-    margin-left: 8px;
-}
-
-.sessions-table td.details {
-    min-width: 220px;
-    font-size: 0.85rem;
-    color: var(--muted);
+    margin-left: 0;
 }
 
 .sessions-table td:last-child {
@@ -1203,7 +1110,7 @@ td select.unassigned {
 }
 
 .sessions-table td:last-child button {
-    margin: 0 6px 6px 0;
+    margin: 3px;
 }
 
 .sessions-table tr.today td {
@@ -1212,17 +1119,6 @@ td select.unassigned {
 
 .sessions-table tr.replacement td:first-child {
     box-shadow: inset 3px 0 0 var(--steel);
-}
-
-td button.btn-danger-outline {
-    color: var(--bad);
-    border-color: var(--bad-line);
-}
-
-td button.btn-danger-outline:hover {
-    color: #fff;
-    background: var(--bad-solid);
-    border-color: var(--bad-solid);
 }
 
 .btn-danger,
@@ -1313,16 +1209,6 @@ dialog#sessionDialog::backdrop {
     margin-top: 6px;
 }
 
-@media (max-width: 860px) {
-    #sessionsContainer {
-        padding: 16px;
-    }
-
-    dialog#sessionDialog {
-        padding: 20px;
-    }
-}
-
 
 /* ---------- Report paging ---------- */
 .pager {
@@ -1342,7 +1228,7 @@ dialog#sessionDialog::backdrop {
 }
 
 
-/* ---------- Phase 4: instructor dashboard ---------- */
+/* ---------- Instructor dashboard ---------- */
 #instructorDashboard {
     display: none;
 }
@@ -1408,6 +1294,7 @@ dialog#rosterDialog::backdrop {
 
 .roster-scroll table {
     min-width: 460px;
+    table-layout: auto;
 }
 
 #rosterError {
@@ -1422,21 +1309,8 @@ dialog#rosterDialog::backdrop {
     display: none;
 }
 
-@media (max-width: 860px) {
 
-    #instructorScheduleContainer,
-    #instructorTimetablesContainer,
-    #instructorReportContainer {
-        padding: 16px;
-    }
-
-    dialog#rosterDialog {
-        padding: 20px;
-    }
-}
-
-
-/* ---------- Phase 5: summaries, password dialog, states, small screens ---------- */
+/* ---------- Summaries, password dialog and table states ---------- */
 #summaryContainer,
 #instructorSummaryContainer {
     display: none;
@@ -1488,6 +1362,7 @@ dialog#rosterDialog::backdrop {
 tr.loading td {
     color: var(--muted);
     font-style: italic;
+    animation: pulse-soft 1.4s ease-in-out infinite;
 }
 
 tr.error-row td {
@@ -1554,49 +1429,8 @@ main:focus {
     outline: none;
 }
 
-@media (max-width: 860px) {
 
-    #summaryContainer,
-    #instructorSummaryContainer,
-    #studentCourseSummary {
-        padding: 16px;
-    }
-
-    dialog#passwordDialog {
-        padding: 20px;
-    }
-
-    .admin-actions {
-        width: 100%;
-    }
-
-    .admin-actions button {
-        flex: 1 1 auto;
-    }
-}
-
-/* fingers need bigger targets than mouse pointers */
-@media (pointer: coarse) {
-    button {
-        min-height: 44px;
-    }
-
-    td button {
-        min-height: 40px;
-    }
-
-    input,
-    select {
-        min-height: 44px;
-    }
-
-    input[type="checkbox"] {
-        min-height: 0;
-    }
-}
-
-
-/* ---------- Phase 6: notifications bell + missed-sessions drill-down ---------- */
+/* ---------- Notifications panel and missed-sessions drill-down ---------- */
 .sr-only {
     position: absolute;
     width: 1px;
@@ -1774,15 +1608,8 @@ dialog#studentDetailDialog::backdrop {
     margin-top: 4px;
 }
 
-@media (max-width: 860px) {
 
-    dialog#studentDetailDialog {
-        padding: 20px;
-    }
-}
-
-
-/* ======================= Phase 7 ======================= */
+/* ---------- Dialog centring ---------- */
 
 /* Dialogs: the global "* { margin: 0 }" reset removed the browser's automatic
    centring, which left every dialog stuck in the top corner */
@@ -1791,10 +1618,6 @@ dialog {
 }
 
 /* ---------- Tables: headers centred over their content, equal columns ---------- */
-table {
-    table-layout: fixed;
-    min-width: 640px;
-}
 
 th,
 td {
@@ -1806,10 +1629,6 @@ td {
     padding: 12px 8px;
 }
 
-th {
-    letter-spacing: 0.04em;
-}
-
 /* Dense tables (9-11 columns) size their columns to the content, so words and
    dates stay readable; headers are still centred over their cells */
 .report-table.wide {
@@ -1817,21 +1636,11 @@ th {
     min-width: 960px;
 }
 
-.sessions-table td {
-    vertical-align: middle;
-}
-
 /* buttons in the last column: equal margins all round, so a centred pair is
    truly centred (the old rule only put space on their right) */
-.sessions-table td:last-child button {
-    margin: 3px;
-}
 
 /* a badge on its own (the Status column) is centred; only one that follows
    text (a "Today" / "Replacement" tag) gets a gap */
-.sessions-table td .badge {
-    margin-left: 0;
-}
 
 .sessions-table td>span>.badge {
     margin-left: 8px;
@@ -1842,16 +1651,7 @@ td button+button {
     margin: 2px 3px;
 }
 
-td select {
-    width: 100%;
-    min-width: 0;
-    max-width: 210px;
-}
-
 /* tables inside dialogs size their columns to the content instead */
-.roster-scroll table {
-    table-layout: auto;
-}
 
 /* ---------- Attendance summary: say that names are clickable ---------- */
 .summary-hint {
@@ -1944,51 +1744,8 @@ td select {
     display: none;
 }
 
-#createTimetableButton[aria-expanded="true"] {
-    padding: 8px 12px;
-}
 
-#createTimetableButton[aria-expanded="true"] .close-x {
-    display: inline-flex;
-    margin: 0;
-    width: 24px;
-    height: 24px;
-    font-size: 1.5rem;
-    background: none;
-    border: 0;
-}
-
-/* ---------- Small screens: dialog tables must fit without sideways scrolling ---------- */
-@media (max-width: 860px) {
-
-    dialog#studentDetailDialog .roster-scroll table,
-    dialog#rosterDialog .roster-scroll table {
-        min-width: 0;
-        font-size: 0.8rem;
-    }
-
-    .roster-scroll th,
-    .roster-scroll td {
-        padding: 8px 5px;
-    }
-
-    .roster-scroll th {
-        font-size: 0.64rem;
-        letter-spacing: 0.02em;
-    }
-
-    dialog#studentDetailDialog .roster-scroll td:first-child {
-        font-weight: 600;
-    }
-
-    .dialog-filter select {
-        min-width: 0;
-        flex: 1;
-    }
-}
-
-
-/* ======================= Phase 9 ======================= */
+/* ---------- Form dialogs: edit user, set password, rename class ---------- */
 /* Small dialogs: edit a user, set a password, rename a class */
 dialog.form-dialog {
     width: min(440px, calc(100vw - 32px));
@@ -2026,18 +1783,6 @@ dialog.form-dialog::backdrop {
     margin-bottom: 7px;
 }
 
-.users-toolbar-note {
-    margin: -6px 0 14px;
-    color: var(--muted);
-    font-size: 0.9rem;
-}
-
-@media (max-width: 860px) {
-    dialog.form-dialog {
-        padding: 20px;
-    }
-}
-
 /* Attendance code dialogs */
 dialog.form-dialog input[inputmode="numeric"] {
     width: 100%;
@@ -2051,144 +1796,7 @@ dialog.form-dialog button {
     margin-right: 8px;
 }
 
-
-/* ======================= Phase 10: responsive foundation ======================= */
-/* Extra breakpoints below the existing 860px one. Panels, top bar, tabs, filters
-   and dialogs only; table presentation comes in a later step. */
-
-/* Large mobile and below */
-@media (max-width: 600px) {
-    h1 {
-        font-size: 1.4rem;
-    }
-
-    #adminDashboard>h2,
-    #studentDashboard>h2 {
-        font-size: 1.4rem;
-    }
-
-    /* tab strip: smaller buttons so 7 tabs take fewer rows */
-    .admin-actions button {
-        padding: 8px 12px;
-        font-size: 0.85rem;
-    }
-
-    .panel-head {
-        gap: var(--sp-3);
-    }
-}
-
-/* Standard mobile and below */
-@media (max-width: 480px) {
-    .content {
-        padding: var(--sp-4) 12px;
-    }
-
-    .topbar {
-        gap: var(--sp-3);
-        padding: 10px 12px;
-    }
-
-    .topbar-logo {
-        height: 26px;
-    }
-
-    .topbar-user {
-        gap: var(--sp-2);
-    }
-
-    #usersContainer,
-    #createUserContainer,
-    #timetableContainer,
-    #attendanceContainer,
-    #studentAttendanceContainer,
-    #classesContainer,
-    #sessionsContainer,
-    #summaryContainer,
-    #instructorScheduleContainer,
-    #instructorTimetablesContainer,
-    #instructorReportContainer,
-    #instructorSummaryContainer,
-    #studentCourseSummary {
-        padding: 12px;
-        border-radius: var(--r-md);
-    }
-
-    /* filter fields take a full row each instead of squeezing */
-    .filter-field {
-        flex: 1 1 100%;
-    }
-
-    .filters {
-        padding: var(--sp-3);
-    }
-
-    .inline-form .form-group {
-        flex-basis: 100%;
-    }
-
-    .inline-form>button[type="submit"] {
-        width: 100%;
-    }
-
-    .field-pair {
-        grid-template-columns: 1fr;
-    }
-
-    .login-card {
-        width: calc(100% - 32px);
-        padding: 32px 0;
-    }
-
-    #resetPasswordPage {
-        padding: 24px 20px;
-        margin: 4vh auto;
-    }
-
-    dialog,
-    dialog.form-dialog,
-    dialog#sessionDialog,
-    dialog#rosterDialog,
-    dialog#passwordDialog,
-    dialog#studentDetailDialog {
-        width: calc(100vw - 24px);
-        padding: 18px;
-    }
-
-    .dialog-actions {
-        flex-wrap: wrap;
-    }
-
-    .dialog-actions button {
-        flex: 1 1 auto;
-    }
-}
-
-/* Small mobile (320-375px) */
-@media (max-width: 375px) {
-    .stat-row {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: var(--sp-3);
-    }
-
-    .stat {
-        padding: 12px 14px;
-    }
-
-    .toast {
-        left: 12px;
-        right: 12px;
-    }
-}
-
-/* Desktop: keep line lengths and cards from stretching too far */
-@media (min-width: 1440px) {
-    .content {
-        padding-top: 40px;
-    }
-}
-
-/* ======================= Phase 11: row action menu (three-dot) ======================= */
+/* ---------- Row action menu (three-dot) ---------- */
 /* Selectors are doubled/nested on purpose: they must beat the older
    "td button" and ".sessions-table td:last-child button" rules. */
 .row-menu {
@@ -2303,151 +1911,7 @@ dialog.form-dialog button {
     background: transparent;
 }
 
-/* fingers need bigger targets */
-@media (pointer: coarse) {
-    .row-menu.row-menu>.row-menu-trigger {
-        width: 44px;
-        height: 44px;
-    }
-
-    .row-menu .row-menu-panel .menu-item {
-        min-height: 44px;
-        padding: 12px 14px;
-    }
-}
-
-/* ======================= Phase 12: mobile tables ======================= */
-/* Small tables become a list of cards below 640px. Each cell shows its column
-   name (data-label, set by common.js). The wide report tables are not stacked:
-   they keep scrolling sideways, with a soft edge shadow as a hint. */
-@media (max-width: 640px) {
-    :is(#usersContainer, #classesContainer, #timetableContainer, #sessionsContainer, #instructorScheduleContainer, #instructorTimetablesContainer) table {
-        display: block;
-        min-width: 0;
-    }
-
-    /* keep the header for screen readers, hide it visually */
-    :is(#usersContainer, #classesContainer, #timetableContainer, #sessionsContainer, #instructorScheduleContainer, #instructorTimetablesContainer) thead {
-        position: absolute;
-        width: 1px;
-        height: 1px;
-        overflow: hidden;
-        clip: rect(0 0 0 0);
-        white-space: nowrap;
-    }
-
-    :is(#usersContainer, #classesContainer, #timetableContainer, #sessionsContainer, #instructorScheduleContainer, #instructorTimetablesContainer) tbody {
-        display: block;
-    }
-
-    :is(#usersContainer, #classesContainer, #timetableContainer, #sessionsContainer, #instructorScheduleContainer, #instructorTimetablesContainer) tr {
-        display: block;
-        margin-bottom: var(--sp-3);
-        padding: 4px 14px;
-        background: var(--surface);
-        border: 1px solid var(--line);
-        border-radius: var(--r-md);
-    }
-
-    :is(#usersContainer, #classesContainer, #timetableContainer, #sessionsContainer, #instructorScheduleContainer, #instructorTimetablesContainer) td {
-        display: grid;
-        grid-template-columns: minmax(84px, 34%) minmax(0, 1fr);
-        gap: var(--sp-3);
-        align-items: center;
-        min-width: 0;
-        padding: 9px 0;
-        text-align: left;
-        border-bottom: 1px solid var(--line);
-    }
-
-    :is(#usersContainer, #classesContainer, #timetableContainer, #sessionsContainer, #instructorScheduleContainer, #instructorTimetablesContainer) td:last-child {
-        border-bottom: 0;
-    }
-
-    :is(#usersContainer, #classesContainer, #timetableContainer, #sessionsContainer, #instructorScheduleContainer, #instructorTimetablesContainer) td::before {
-        content: attr(data-label);
-        font-size: 0.72rem;
-        font-weight: 700;
-        letter-spacing: 0.05em;
-        text-transform: uppercase;
-        color: var(--accent-text);
-    }
-
-    /* the menu sits alone at the end of the card */
-    :is(#usersContainer, #classesContainer, #timetableContainer, #sessionsContainer, #instructorScheduleContainer, #instructorTimetablesContainer) td.cell-actions {
-        display: flex;
-        justify-content: flex-end;
-        padding: 6px 0 2px;
-    }
-
-    :is(#usersContainer, #classesContainer, #timetableContainer, #sessionsContainer, #instructorScheduleContainer, #instructorTimetablesContainer) td.cell-actions::before {
-        display: none;
-    }
-
-    /* loading / empty / error messages: plain centred text */
-    :is(#usersContainer, #classesContainer, #timetableContainer, #sessionsContainer, #instructorScheduleContainer, #instructorTimetablesContainer) td:not([data-label]) {
-        display: block;
-        padding: 24px 0;
-        text-align: center;
-    }
-
-    :is(#usersContainer, #classesContainer, #timetableContainer, #sessionsContainer, #instructorScheduleContainer, #instructorTimetablesContainer) td:not([data-label])::before {
-        display: none;
-    }
-
-    :is(#usersContainer, #classesContainer, #timetableContainer, #sessionsContainer, #instructorScheduleContainer, #instructorTimetablesContainer) td select {
-        max-width: none;
-    }
-
-    :is(#sessionsContainer, #instructorScheduleContainer) td.details {
-        min-width: 0;
-    }
-}
-
-/* Scroll hint for the tables that keep scrolling: a shadow shows on the side
-   that has more content */
-@media (max-width: 860px) {
-    :is(#attendanceContainer, #studentAttendanceContainer, #summaryContainer, #instructorSummaryContainer, #instructorReportContainer, #studentCourseSummary) {
-        background:
-            linear-gradient(to right, var(--surface) 30%, rgba(255, 255, 255, 0)) left / 40px 100% local no-repeat,
-            linear-gradient(to left, var(--surface) 30%, rgba(255, 255, 255, 0)) right / 40px 100% local no-repeat,
-            linear-gradient(to right, var(--scroll-shade), var(--scroll-shade-end)) left / 14px 100% scroll no-repeat,
-            linear-gradient(to left, var(--scroll-shade), var(--scroll-shade-end)) right / 14px 100% scroll no-repeat,
-            var(--surface);
-    }
-}
-
-/* ======================= Phase 13: dashboard refinements ======================= */
-
-/* Section tabs on phones: an even grid instead of a ragged wrapped row */
-@media (max-width: 600px) {
-    .admin-actions {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
-        gap: 4px;
-        width: 100%;
-    }
-
-    .admin-actions button {
-        width: 100%;
-        text-align: center;
-    }
-}
-
-/* Student dashboard: check-in / check-out are the main actions on a phone */
-@media (max-width: 600px) {
-    .session-actions {
-        flex-wrap: nowrap;
-    }
-
-    .session-actions button {
-        min-height: 46px;
-    }
-
-    .session-title {
-        font-size: 1.1rem;
-    }
-}
+/* ---------- Dashboard refinements ---------- */
 
 /* Tab strip: clearer pressed and keyboard states */
 .admin-actions button:active {
@@ -2460,12 +1924,9 @@ dialog.form-dialog button {
 }
 
 /* Panels: a little more air between the title row and the content */
-.panel-head {
-    margin-bottom: var(--sp-4);
-}
 
 
-/* ======================= Phase 14: motion ======================= */
+/* ---------- Motion ---------- */
 /* Short, subtle and purposeful. The prefers-reduced-motion rule near the top of
    this file switches all of it off. Closing is instant: <dialog> closes
    immediately and animating that needs JS, which isn't worth the risk. */
@@ -2507,9 +1968,6 @@ dialog[open]::backdrop {
 }
 
 /* row hover and loading states */
-td {
-    transition: background-color var(--dur-fast);
-}
 
 @keyframes pulse-soft {
     50% {
@@ -2517,20 +1975,12 @@ td {
     }
 }
 
-tr.loading td {
-    animation: pulse-soft 1.4s ease-in-out infinite;
-}
 
-
-/* ======================= Phase 15: header menu ======================= */
+/* ---------- Header menu ---------- */
 /* Layout: logo left; welcome text, role badge and the menu trigger grouped on
    the right. Below 600px the welcome text is hidden and only the role badge
    stays. The three actions live in the dropdown; the notifications panel hangs
    from the top bar itself, so closing the menu never hides it. */
-
-.topbar-logo {
-    flex-shrink: 0;
-}
 
 #welcomeMessage {
     min-width: 0;
@@ -2717,41 +2167,8 @@ tr.loading td {
     background: var(--line);
 }
 
-/* panel width/position follow the top bar's side padding */
-@media (max-width: 860px) {
-    .notifications-panel {
-        left: 12px;
-        right: 12px;
-        width: auto;
-    }
-}
 
-/* Phones: no welcome text, only the role badge next to the menu trigger */
-@media (max-width: 599px) {
-    #welcomeMessage {
-        display: none;
-    }
-}
-
-@media (max-width: 375px) {
-    .topbar-logo {
-        height: 24px;
-    }
-}
-
-@media (pointer: coarse) {
-    .menu-trigger {
-        width: 44px;
-        height: 44px;
-    }
-
-    .header-menu-panel .menu-item {
-        min-height: 46px;
-    }
-}
-
-
-/* ======================= Phase 16: dark theme ======================= */
+/* ---------- Dark theme ---------- */
 /* One token block. Everything that already reads var(--...) follows it. The
    brand navy / blue / electric identity is kept; surfaces step up in lightness:
    page < cards < menus, dialogs and dropdowns. */
@@ -2861,4 +2278,487 @@ tr.loading td {
 :root.theme-transition *::before,
 :root.theme-transition *::after {
     transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, fill 0.2s ease, stroke 0.2s ease, box-shadow 0.2s ease;
+}
+
+
+/* ======================= Responsive overrides =======================
+   Widest query first, so narrower screens win. Reduced motion comes last. */
+
+/* ---------- Tablet and below (860px) ---------- */
+@media (max-width: 860px) {
+    .login-container {
+        display: block;
+    }
+
+    .brand-panel {
+        display: none;
+    }
+
+    .login-card {
+        margin: 0 auto;
+        padding: 48px 0;
+    }
+
+    .login-card .form-logo {
+        display: block;
+    }
+
+    .content {
+        padding: 20px 16px;
+    }
+
+    .toast {
+        top: 12px;
+        right: 16px;
+        left: 16px;
+        max-width: none;
+    }
+
+    .topbar {
+        padding: 12px 16px;
+    }
+
+    #usersContainer,
+    #createUserContainer,
+    #timetableContainer,
+    #attendanceContainer,
+    #studentAttendanceContainer {
+        padding: 16px;
+    }
+
+    #createTimetableContainer {
+        padding: 16px;
+    }
+
+    #createTimetableForm {
+        grid-template-columns: 1fr;
+    }
+
+    #studentSessionContainer {
+        padding: 16px;
+    }
+
+    .session-card {
+        grid-template-columns: 1fr;
+    }
+
+    .session-actions button {
+        flex: 1;
+    }
+
+    #classesContainer {
+        padding: 16px;
+    }
+
+    #sessionsContainer {
+        padding: 16px;
+    }
+
+    dialog#sessionDialog {
+        padding: 20px;
+    }
+
+    #instructorScheduleContainer,
+    #instructorTimetablesContainer,
+    #instructorReportContainer {
+        padding: 16px;
+    }
+
+    dialog#rosterDialog {
+        padding: 20px;
+    }
+
+    #summaryContainer,
+    #instructorSummaryContainer,
+    #studentCourseSummary {
+        padding: 16px;
+    }
+
+    dialog#passwordDialog {
+        padding: 20px;
+    }
+
+    .admin-actions {
+        width: 100%;
+    }
+
+    .admin-actions button {
+        flex: 1 1 auto;
+    }
+
+    dialog#studentDetailDialog {
+        padding: 20px;
+    }
+
+    dialog#studentDetailDialog .roster-scroll table,
+    dialog#rosterDialog .roster-scroll table {
+        min-width: 0;
+        font-size: 0.8rem;
+    }
+
+    .roster-scroll th,
+    .roster-scroll td {
+        padding: 8px 5px;
+    }
+
+    .roster-scroll th {
+        font-size: 0.64rem;
+        letter-spacing: 0.02em;
+    }
+
+    dialog#studentDetailDialog .roster-scroll td:first-child {
+        font-weight: 600;
+    }
+
+    .dialog-filter select {
+        min-width: 0;
+        flex: 1;
+    }
+
+    dialog.form-dialog {
+        padding: 20px;
+    }
+
+    /* Scroll hint for the tables that keep scrolling: a shadow shows on the side that has more content */
+    :is(#attendanceContainer, #studentAttendanceContainer, #summaryContainer, #instructorSummaryContainer, #instructorReportContainer, #studentCourseSummary) {
+        background:
+            linear-gradient(to right, var(--surface) 30%, rgba(255, 255, 255, 0)) left / 40px 100% local no-repeat,
+            linear-gradient(to left, var(--surface) 30%, rgba(255, 255, 255, 0)) right / 40px 100% local no-repeat,
+            linear-gradient(to right, var(--scroll-shade), var(--scroll-shade-end)) left / 14px 100% scroll no-repeat,
+            linear-gradient(to left, var(--scroll-shade), var(--scroll-shade-end)) right / 14px 100% scroll no-repeat,
+            var(--surface);
+    }
+
+    /* panel width/position follow the top bar's side padding */
+    .notifications-panel {
+        left: 12px;
+        right: 12px;
+        width: auto;
+    }
+}
+
+/* ---------- Stacked table cards (640px) ---------- */
+@media (max-width: 640px) {
+
+    /* Small tables become a list of cards below 640px. Each cell shows its column name (data-label, set by common.js). The wide report tables are not stacked: they keep scrolling sideways, with a soft edge shadow as a hint. */
+    :is(#usersContainer, #classesContainer, #timetableContainer, #sessionsContainer, #instructorScheduleContainer, #instructorTimetablesContainer) table {
+        display: block;
+        min-width: 0;
+    }
+
+    /* keep the header for screen readers, hide it visually */
+    :is(#usersContainer, #classesContainer, #timetableContainer, #sessionsContainer, #instructorScheduleContainer, #instructorTimetablesContainer) thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        white-space: nowrap;
+    }
+
+    :is(#usersContainer, #classesContainer, #timetableContainer, #sessionsContainer, #instructorScheduleContainer, #instructorTimetablesContainer) tbody {
+        display: block;
+    }
+
+    :is(#usersContainer, #classesContainer, #timetableContainer, #sessionsContainer, #instructorScheduleContainer, #instructorTimetablesContainer) tr {
+        display: block;
+        margin-bottom: var(--sp-3);
+        padding: 4px 14px;
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: var(--r-md);
+    }
+
+    :is(#usersContainer, #classesContainer, #timetableContainer, #sessionsContainer, #instructorScheduleContainer, #instructorTimetablesContainer) td {
+        display: grid;
+        grid-template-columns: minmax(84px, 34%) minmax(0, 1fr);
+        gap: var(--sp-3);
+        align-items: center;
+        min-width: 0;
+        padding: 9px 0;
+        text-align: left;
+        border-bottom: 1px solid var(--line);
+    }
+
+    :is(#usersContainer, #classesContainer, #timetableContainer, #sessionsContainer, #instructorScheduleContainer, #instructorTimetablesContainer) td:last-child {
+        border-bottom: 0;
+    }
+
+    :is(#usersContainer, #classesContainer, #timetableContainer, #sessionsContainer, #instructorScheduleContainer, #instructorTimetablesContainer) td::before {
+        content: attr(data-label);
+        font-size: 0.72rem;
+        font-weight: 700;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+        color: var(--accent-text);
+    }
+
+    /* the menu sits alone at the end of the card */
+    :is(#usersContainer, #classesContainer, #timetableContainer, #sessionsContainer, #instructorScheduleContainer, #instructorTimetablesContainer) td.cell-actions {
+        display: flex;
+        justify-content: flex-end;
+        padding: 6px 0 2px;
+    }
+
+    :is(#usersContainer, #classesContainer, #timetableContainer, #sessionsContainer, #instructorScheduleContainer, #instructorTimetablesContainer) td.cell-actions::before {
+        display: none;
+    }
+
+    /* loading / empty / error messages: plain centred text */
+    :is(#usersContainer, #classesContainer, #timetableContainer, #sessionsContainer, #instructorScheduleContainer, #instructorTimetablesContainer) td:not([data-label]) {
+        display: block;
+        padding: 24px 0;
+        text-align: center;
+    }
+
+    :is(#usersContainer, #classesContainer, #timetableContainer, #sessionsContainer, #instructorScheduleContainer, #instructorTimetablesContainer) td:not([data-label])::before {
+        display: none;
+    }
+
+    :is(#usersContainer, #classesContainer, #timetableContainer, #sessionsContainer, #instructorScheduleContainer, #instructorTimetablesContainer) td select {
+        max-width: none;
+    }
+}
+
+/* ---------- Large mobile and below (600px) ---------- */
+@media (max-width: 600px) {
+
+    /* On a phone three buttons side by side are wider than the bar, so they stack, each the full width of the bar */
+    .filter-actions {
+        flex: 1 1 100%;
+        margin-left: 0;
+        grid-auto-flow: row;
+        grid-auto-columns: auto;
+    }
+
+    /* Extra breakpoints below the existing 860px one. Panels, top bar, tabs, filters and dialogs only; table presentation comes in a later step. */
+    /* Large mobile and below */
+    h1 {
+        font-size: 1.4rem;
+    }
+
+    #adminDashboard>h2,
+    #studentDashboard>h2 {
+        font-size: 1.4rem;
+    }
+
+    /* tab strip: smaller buttons so 7 tabs take fewer rows */
+    .admin-actions button {
+        padding: 8px 12px;
+        font-size: 0.85rem;
+    }
+
+    .panel-head {
+        gap: var(--sp-3);
+    }
+
+    /* Section tabs on phones: an even grid instead of a ragged wrapped row */
+    .admin-actions {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
+        gap: 4px;
+        width: 100%;
+    }
+
+    .admin-actions button {
+        width: 100%;
+        text-align: center;
+    }
+
+    /* Student dashboard: check-in / check-out are the main actions on a phone */
+    .session-actions {
+        flex-wrap: nowrap;
+    }
+
+    .session-actions button {
+        min-height: 46px;
+    }
+
+    .session-title {
+        font-size: 1.1rem;
+    }
+}
+
+/* ---------- Phones: welcome text hidden (599px) ---------- */
+@media (max-width: 599px) {
+
+    /* Phones: no welcome text, only the role badge next to the menu trigger */
+    #welcomeMessage {
+        display: none;
+    }
+}
+
+/* ---------- Standard mobile and below (480px) ---------- */
+@media (max-width: 480px) {
+
+    /* Standard mobile and below */
+    .content {
+        padding: var(--sp-4) 12px;
+    }
+
+    .topbar {
+        gap: var(--sp-3);
+        padding: 10px 12px;
+    }
+
+    .topbar-logo {
+        height: 26px;
+    }
+
+    .topbar-user {
+        gap: var(--sp-2);
+    }
+
+    #usersContainer,
+    #createUserContainer,
+    #timetableContainer,
+    #attendanceContainer,
+    #studentAttendanceContainer,
+    #classesContainer,
+    #sessionsContainer,
+    #summaryContainer,
+    #instructorScheduleContainer,
+    #instructorTimetablesContainer,
+    #instructorReportContainer,
+    #instructorSummaryContainer,
+    #studentCourseSummary {
+        padding: 12px;
+        border-radius: var(--r-md);
+    }
+
+    /* filter fields take a full row each instead of squeezing */
+    .filter-field {
+        flex: 1 1 100%;
+    }
+
+    .filters {
+        padding: var(--sp-3);
+    }
+
+    .inline-form .form-group {
+        flex-basis: 100%;
+    }
+
+    .inline-form>button[type="submit"] {
+        width: 100%;
+    }
+
+    .field-pair {
+        grid-template-columns: 1fr;
+    }
+
+    .login-card {
+        width: calc(100% - 32px);
+        padding: 32px 0;
+    }
+
+    #resetPasswordPage {
+        padding: 24px 20px;
+        margin: 4vh auto;
+    }
+
+    dialog,
+    dialog.form-dialog,
+    dialog#sessionDialog,
+    dialog#rosterDialog,
+    dialog#passwordDialog,
+    dialog#studentDetailDialog {
+        width: calc(100vw - 24px);
+        padding: 18px;
+    }
+
+    .dialog-actions {
+        flex-wrap: wrap;
+    }
+
+    .dialog-actions button {
+        flex: 1 1 auto;
+    }
+}
+
+/* ---------- Small mobile (375px) ---------- */
+@media (max-width: 375px) {
+
+    /* Small mobile (320-375px) */
+    .stat-row {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: var(--sp-3);
+    }
+
+    .stat {
+        padding: 12px 14px;
+    }
+
+    .toast {
+        left: 12px;
+        right: 12px;
+    }
+
+    .topbar-logo {
+        height: 24px;
+    }
+}
+
+/* ---------- Large desktop (1440px and up) ---------- */
+@media (min-width: 1440px) {
+
+    /* Desktop: keep line lengths and cards from stretching too far */
+    .content {
+        padding-top: 40px;
+    }
+}
+
+/* ---------- Touch devices: larger targets ---------- */
+@media (pointer: coarse) {
+
+    /* fingers need bigger targets than mouse pointers */
+    button {
+        min-height: 44px;
+    }
+
+    td button {
+        min-height: 40px;
+    }
+
+    input,
+    select {
+        min-height: 44px;
+    }
+
+    input[type="checkbox"] {
+        min-height: 0;
+    }
+
+    /* fingers need bigger targets */
+    .row-menu.row-menu>.row-menu-trigger {
+        width: 44px;
+        height: 44px;
+    }
+
+    .row-menu .row-menu-panel .menu-item {
+        min-height: 44px;
+        padding: 12px 14px;
+    }
+
+    .menu-trigger {
+        width: 44px;
+        height: 44px;
+    }
+
+    .header-menu-panel .menu-item {
+        min-height: 46px;
+    }
+}
+
+/* ---------- Reduced motion: switch animation off ---------- */
+@media (prefers-reduced-motion: reduce) {
+
+    *,
+    *::before,
+    *::after,
+    ::backdrop {
+        transition: none !important;
+        animation: none !important;
+        scroll-behavior: auto !important;
+    }
 }
